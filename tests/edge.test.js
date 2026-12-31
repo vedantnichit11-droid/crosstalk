@@ -805,11 +805,14 @@ test('Mr Octi: new people meet him in ChatGPT, and he can check whether your cha
   chrome.tabs.create = async ({ url }) => { opened.push(url); };
   chrome.scripting.executeScript = async ({ args }) => { notes.push(args?.[0]); };
   listeners.installed({ reason: 'update', previousVersion: '0.22.0' });
+  await wait(20);
+  listeners.installed({ reason: 'update', previousVersion: '0.30.0' });
+  await wait(20);
   listeners.installed({ reason: 'install' });
   await wait(20);
   Object.assign(chrome.tabs, { create });
   Object.assign(chrome.scripting, { executeScript });
-  assert.deepEqual(notes, ['Mr Octi was updated.', 'Mr Octi is here.'], 'pages that were already open');
+  assert.deepEqual(notes, ['Mr Octi was updated. New: he can work in Microsoft Copilot too. Refresh, click him and choose “Use me in Copilot too”.', 'Mr Octi was updated.', 'Mr Octi is here.'], 'pages that were already open. Copilot is mentioned once');
   assert.deepEqual(opened, ['https://chatgpt.com/']);
   const health = (which) => new Promise((resolve) => { listeners.messages.forEach((f) => f({ type: 'health', site: which }, { tab: { id: 1, url: 'https://gemini.google.com/u/2/app' } }, resolve)); });
   for (const which of ['chatgpt', 'gemini', 'claude']) {

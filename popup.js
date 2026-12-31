@@ -83,19 +83,23 @@ $('autoSend').addEventListener('change', () => chrome.storage.local.set({ autoSe
 $('buddy').addEventListener('change', () => chrome.storage.local.set({ buddy: $('buddy').checked }));
 
 // Copilot is an extra. The browser asks for its permission, and only right after a click here.
-import { copilotOn, turnOn, turnOff } from './lib/copilot.js';
+import { copilotOn, turnOn, turnOff, outdated } from './lib/copilot.js';
 async function showCopilot(note) {
   const on = await copilotOn();
-  $('copilotText').textContent = note || (on ? 'Mr Octi works in Copilot too. Try: “Mr Octi, make a prompt about bees and start working on it in a new Copilot chat”.'
+  $('copilotText').textContent = note || (on ? 'Mr Octi works in Copilot too. Try: “Mr Octi, make a prompt about bees and start working on it in a new Copilot chat”. If you don’t see him on copilot.com, refresh that page.'
     : 'Let Mr Octi work in Copilot too. Your browser will ask you to allow copilot.com.');
   $('copilotSwitch').textContent = on ? 'Switch off Copilot' : 'Switch on Copilot';
   $('copilotSwitch').className = on ? '' : 'primary';
+  if (!on) return;
+  const { error } = await chrome.runtime.sendMessage({ type: 'copilot-arrive' }).catch(() => null) || {};
+  if (error) $('copilotText').textContent = `Copilot is on, but your browser does not let me onto its page. ${/Edg\//.test(navigator.userAgent) ? 'Some versions of Edge keep all extensions off Copilot. Update Edge, or use Chrome or Brave.' : 'Refresh the Copilot page. If that does not help, copy all files of the newest version into your Crosstalk folder and click ↻ on the extensions page.'} It says: “${error}”`;
 }
 $('copilotSwitch').addEventListener('click', async () => {
   // Ask at once: after waiting for something, the browser no longer counts it as your click.
   const wasOn = $('copilotSwitch').className === '';
   const done = await (wasOn ? turnOff() : turnOn()).catch(() => false);
-  await showCopilot(done || wasOn ? '' : 'It is still off, because the permission was not given.');
+  await showCopilot(done || wasOn ? '' : outdated() ? 'Your browser still runs the old version of Crosstalk. Click ↻ on Crosstalk on the extensions page, then try again.'
+    : 'It is still off, because the permission was not given.');
 });
 await showCopilot();
 if (location.hash === '#copilot') $('copilotSwitch').focus();

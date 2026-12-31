@@ -95,9 +95,27 @@ test('switching it on: only then his scripts are on its page', async () => {
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.deepEqual(manifest.optional_host_permissions, scripts[0].matches);
   assert.deepEqual(scripts[0].js.slice(0, -1), manifest.content_scripts[0].js.slice(0, -1), 'the same parts as on the other pages');
+  // At the start of the browser the scripts stay, so a page that loads right then has them
+  const same = scripts;
+  await run('startup');
+  assert.equal(scripts, same);
+  // The popup was opened, maybe because he is missing on a page
+  assert.deepEqual(await tell({ type: 'copilot-state' }), { on: true });
+  assert.deepEqual(await tell({ type: 'copilot-arrive' }), { error: '' });
+  assert.deepEqual(did.splice(0), ['run 9 sites/copilot.js']);
+  // The browser keeps him off the page, or a file is missing: he passes on what it says
+  const { executeScript, registerContentScripts } = chrome.scripting;
+  chrome.scripting.executeScript = async () => { throw new Error('Extensions are not allowed on copilot.com'); };
+  assert.deepEqual(await tell({ type: 'copilot-arrive' }), { error: 'Extensions are not allowed on copilot.com' });
+  Object.assign(chrome.scripting, { executeScript, registerContentScripts: async () => { throw new Error('Could not load file'); } });
+  [scripts, tabs] = [[], []];
+  assert.deepEqual(await tell({ type: 'copilot-arrive' }), { error: 'Could not load file' });
+  Object.assign(chrome.scripting, { registerContentScripts });
+  assert.deepEqual(await tell({ type: 'copilot-arrive' }), { error: '' }, 'and it is fine again');
   allowed = false;
   await run('removed');
   assert.deepEqual(scripts, []);
+  assert.deepEqual(await tell({ type: 'copilot-state' }), { on: false });
 });
 
 test('its tabs: a new one, a new window, and what its page has read', async () => {

@@ -50,3 +50,10 @@ test('the octopus and its speech bubble', async () => {
   assert.deepEqual(r.off, [true, '', 20, 100, 0], 'a plain box in the corner');
   assert.deepEqual(r.on, [true, 'bubble', good]);
 });
+
+test('Copilot is offered in the menu while it is switched off', async () => {
+  const r = await runPage(`${new URL('./bubble.html', import.meta.url).href}#copilot`);
+  assert.deepEqual(r.off, [true, 4, 'true,true,true']);
+  assert.deepEqual(r.opens, ['copilot-on', false], 'it opens the switch');
+  assert.deepEqual(r.on, [false, 3, 'true,true,true']);
+});

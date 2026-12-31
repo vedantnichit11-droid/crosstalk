@@ -299,6 +299,8 @@ globalThis.__acbBridge = ({ here, others: sites, hands = {}, turns, inChat, SEL 
     menu.append(...offered.map(({ p: [label, prompt], app }) => button(label(app), () => usePrompt(prompt(app)))));
     panel('', menu, ...[Team && teamButton()].filter(Boolean), ...(Guide ? [button('Show me how', Guide.tour), button(`Is ${here} working?`, Guide.check, true)] : []));
     menuOpen = true;
+    // Copilot is off at first, and the switch is in the popup, where few people look.
+    if (hands.copilot) ask({ type: 'copilot-state' }).then((r) => { if (r?.on === false && menu.isConnected) { menu.append(button('Use me in Copilot too', () => { hide(); ask({ type: 'copilot-on' }); })); place(); } });
   }
   async function usePrompt(text) {
     const composer = messageBox();

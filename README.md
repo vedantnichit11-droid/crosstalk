@@ -21,7 +21,7 @@ Crosstalk is a free browser extension. Start a message with **Mr Octi**, the lit
 - **Search across apps.** Find a chat by its topic, by date, or just "my latest Gemini chat".
 - **Files too.** Bring along pictures, PDFs, ZIPs and code that was written in a chat.
 - **Teamwork.** Say who does what, and each AI passes its work on to the next.
-- **Copilot too, if you want.** Switch on Microsoft Copilot in the extension's menu. Mr Octi can hand work to it and from it, but he can't search old Copilot chats yet.
+- **Copilot too, if you want.** Click Mr Octi and choose **Use me in Copilot too**. Mr Octi can hand work to it and from it, but he can't search old Copilot chats yet.
 - **Limit used up?** Another AI finishes the work, with your request and files filled in.
 - **You stay in control.** You see what will be sent, and nothing goes out until you say so.
 - **Plain English.** A tiny language model (0.3 MB) inside the extension reads your message, typos included.
@@ -37,6 +37,8 @@ Crosstalk is a free browser extension. Start a message with **Mr Octi**, the lit
 3. Click **Load unpacked** and choose the folder that has `lib` and `sites` inside.
 
 ChatGPT opens, and Mr Octi shows you around in four short steps. Just be logged in to the apps you want to use. Two of the three are enough.
+
+**Copilot is off at first.** To add it, click Mr Octi in ChatGPT, Gemini or Claude, choose **Use me in Copilot too**, then **Switch on Copilot**, and allow copilot.com.
 
 > [!IMPORTANT]
 > Crosstalk is unofficial and uses your own logins. Tools like this may be against the rules of these apps (Anthropic's terms, for example, don't allow scripts without permission), and your account could be limited. Use it at your own risk.

@@ -33,11 +33,13 @@ First refresh the page and try again. Still stuck? Click Mr Octi and choose **Is
 
 ## Microsoft Copilot
 
-Copilot is an extra. Click the extension's icon and choose **Switch on Copilot**. Your browser asks you to allow copilot.com.
+Copilot is off at first. Click Mr Octi in ChatGPT, Gemini or Claude and choose **Use me in Copilot too**, then **Switch on Copilot**. Your browser asks you to allow copilot.com. The switch is also behind the extension's icon, which your browser may hide behind the puzzle piece.
 
 | Problem | Fix |
 |---|---|
-| He is not on the Copilot page | Switch it on, then refresh the page. It works on copilot.com with a personal account, not in GitHub Copilot. |
+| He is not on the Copilot page | Check that Copilot is switched on, then refresh the page. The address has to start with `copilot.com`. He is not in the Copilot app of Windows, the sidebar of Edge, Copilot for work (`m365.cloud.microsoft`) or GitHub Copilot. |
+| You use Edge and he is not on the Copilot page | Some versions of Edge keep every extension off Copilot. Update Edge (**Settings → About Microsoft Edge**), or use Chrome or Brave. With a Copilot page open, click Crosstalk's icon: it tells you if your browser blocks him. |
+| There is no Copilot switch, or it stays off | Your browser still runs an older version. Copy the new files into your old folder, then click **↻** on Crosstalk on the extensions page. |
 | He can't find an old Copilot chat | He can't search Copilot yet. Open the chat yourself and tell him there: `Mr Octi, send this to Claude`. |
 | Pictures or files from Copilot are missing | He takes the text and the code of a Copilot chat along. Save pictures and other files yourself. |
 

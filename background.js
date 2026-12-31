@@ -7,7 +7,7 @@ import { BridgeError, closeTabs, share } from './lib/tabs.js';
 import { geminiSource, chatgptSource, claudeSource, geminiFile, webPicture, health } from './lib/sources.js';
 import { listen as listenForTeam } from './lib/team.js';
 import { listen as listenForOcti } from './lib/understand.js';
-import { listen as listenForCopilot } from './lib/copilot.js';
+import { copilotOn, listen as listenForCopilot } from './lib/copilot.js';
 
 const NAMES = { gemini: 'Gemini', chatgpt: 'ChatGPT', claude: 'Claude' };
 const direct = { chatgpt: chatgptSource, claude: claudeSource };
@@ -66,13 +66,15 @@ function askToRefresh(news) {
 }
 
 // New people meet Mr Octi in ChatGPT, see sites/guide.js. Updates open nothing.
-chrome.runtime.onInstalled.addListener(({ reason }) => {
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
+  if (reason === 'install') chrome.tabs.create({ url: 'https://chatgpt.com/' });
   if (reason === 'install' || reason === 'update') {
+    const [, minor = 99] = (previousVersion || '').split('.').map(Number);
+    const tip = reason === 'update' && minor <= 29 && !await copilotOn() ? ' New: he can work in Microsoft Copilot too. Refresh, click him and choose “Use me in Copilot too”.' : '';
     // Only a note: refreshing by itself could lose what you were typing.
     chrome.tabs.query({ url: ['https://chatgpt.com/*', 'https://gemini.google.com/*', 'https://claude.ai/*', 'https://copilot.com/*'] })
-      .then((tabs) => tabs.forEach((t) => chrome.scripting.executeScript({ target: { tabId: t.id }, func: askToRefresh, args: [reason === 'install' ? 'Mr Octi is here.' : 'Mr Octi was updated.'] }).catch(() => {}))).catch(() => {});
+      .then((tabs) => tabs.forEach((t) => chrome.scripting.executeScript({ target: { tabId: t.id }, func: askToRefresh, args: [reason === 'install' ? 'Mr Octi is here.' : `Mr Octi was updated.${tip}`] }).catch(() => {}))).catch(() => {});
   }
-  if (reason === 'install') chrome.tabs.create({ url: 'https://chatgpt.com/' });
 });
 
 // "Is it working?" Mr Octi asks if your chats in this tab can be read. The chats themselves are not passed on.
