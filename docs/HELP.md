@@ -24,6 +24,13 @@ First refresh the page and try again. Still stuck? Click Mr Octi and choose **Is
 | A long text is cut off | A message has room for about 16,000 characters, so only the parts that fit your question are sent. Say which part you need. If the bubble says **Too long for one message**, tick that chat to attach all of its text as a file. |
 | The next AI does not have all of the unfinished work | Only what the first app saved can be taken along, so the last lines may be missing. At most 10 files fit into one message. The message names the others, so you can ask for them. |
 
+## Sending to an open chat
+
+| Problem | Fix |
+|---|---|
+| He does not list your chat | Only chats that are open in a tab of this browser are listed, up to six. Open it, then click **Look again**. |
+| He takes the wrong part | He takes the last answer and the files. Say `send this whole chat to my current Claude chat` for the last messages, or write your own text after a colon. |
+
 ## Installing
 
 | Problem | Fix |

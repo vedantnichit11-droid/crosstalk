@@ -21,6 +21,12 @@ const FOUND = {
   'mr octi get my logo from chatgpt': { asks: [{ word: 'chatgpt', query: 'my logo' }] },
   'mr octi write a poem about the sea': {},
   'mr octi find my old bee essay': { asks: [{ word: 'gemini', query: 'my old bee essay' }, { word: 'claude', query: 'my old bee essay' }], anywhere: true },
+  'send this chat to claude, mr octi': { steps: [{ site: 'claude', task: '' }], now: true },
+  'write prompt to make a realstic apple and mr octi give the prompt to gemini': { steps: [{ site: 'gemini', task: '' }], mine: 'write prompt to make a realstic apple' },
+  'mr octi send this to my current claude chat': { steps: [{ site: 'claude', task: '', open: true }], now: true },
+  'mr octi paste this into my open claude chat: a red apple': { steps: [{ site: 'claude', task: '', open: true, text: 'a red apple' }], now: true },
+  'mr octi tell my current wokring chat to stop': { steps: [{ site: '', task: '', open: true, text: 'stop' }], now: true },
+  'mr octi my working chat should stop': { other: { site: '', text: 'stop' } },
   'claude should polish the wording of this next': { steps: [{ site: 'claude', task: 'polish the wording' }], now: true },
   'continue this in claude': { steps: [{ site: 'claude', task: '' }], now: true },
   'look for my old bee essay, it was gemini': { asks: [{ word: 'gemini', query: 'my old bee essay' }] },
@@ -35,15 +41,17 @@ const sent = []; // what the assistant got
 const roots = [];
 const ports = [];
 const saved = {};
+let openNow = []; // the chats in other tabs
 let brain = true; // false: the model does not work
 const attach = Element.prototype.attachShadow;
 Element.prototype.attachShadow = function () { const root = attach.call(this, { mode: 'open' }); roots.push(root); return root; };
 window.chrome = {
   storage: { local: { get: async () => structuredClone(saved), set: async (o) => { Object.assign(saved, structuredClone(o)); } }, onChanged: { addListener() {} } },
-  runtime: { getManifest: () => ({ version: 'test' }), onMessage: { addListener() {} },
+  runtime: { id: 'test', getManifest: () => ({ version: 'test' }), onMessage: { addListener() {} },
     sendMessage: async (m) => {
       messages.push(structuredClone(m));
       if (m.type === 'team-next') return { ok: true };
+      if (m.type === 'team-open') return { chats: structuredClone(openNow) };
       if (m.type !== 'understand' || !brain) return null;
       return { asks: [], steps: [], now: false, mine: '', backup: [], sure: 0.99, ...FOUND[m.text] };
     },
@@ -111,7 +119,102 @@ __acbBridge({ here: 'ChatGPT', others: { gemini: 'Gemini', claude: 'Claude' }, i
     return;
   }
 
-  if (scene === 'search') {
+  if (scene === 'choose') { // into a chat that is already open
+    // Your own text needs no answer here, but there has to be a chat. Nothing is open yet.
+    type('mr octi paste this into my open claude chat: a red apple');
+    enter();
+    await until(() => text());
+    r.none = [text(), buttons(), of('team-next').length];
+    openNow = [{ site: 'claude', path: '/chat/ab-1', name: 'Bakery website' }];
+    press('Look again');
+    await until(() => /Shall I/.test(text()));
+    r.one = [text(), buttons()];
+    press('Bakery website');
+    await until(() => of('team-next').length);
+    const own = of('team-next')[0];
+    r.own = [own.pass, own.team.goal, own.team.steps[1], box(), sent.length];
+    // The last answer, with two chats to choose from
+    say('user', 'write a prompt for an apple');
+    say('assistant', 'A photo of an apple.');
+    await wait(700);
+    openNow.push({ site: 'claude', path: '/chat/ab-2', name: '' });
+    type('mr octi send this to my current claude chat');
+    enter();
+    await until(() => /Which/.test(text()));
+    r.two = [text(), buttons(), of('team-next').length];
+    press('Chat without a name');
+    await until(() => of('team-next').length === 2);
+    r.goes = of('team-next')[1].team.steps[1];
+    await wait(400);
+    // A new one after all
+    type('mr octi send this to my current claude chat');
+    enter();
+    await until(() => /Which/.test(text()));
+    press('A new Claude chat');
+    await until(() => of('team-next').length === 3);
+    r.fresh = [of('team-next')[2].team.steps[1], sent.length];
+    // Something to say to the chat that is working
+    openNow.unshift({ site: 'chatgpt', path: '/c/ab-3', name: 'Shop', busy: true });
+    await wait(400);
+    type('mr octi tell my current wokring chat to stop');
+    enter();
+    await until(() => /Which/.test(text()));
+    r.tell = [text(), buttons()[0], of('team-next').length];
+    press('Shop');
+    await until(() => of('team-next').length === 4);
+    r.told = [of('team-next')[3].team.goal, of('team-next')[3].team.steps[1], sent.length];
+    await wait(400);
+    // Said in another way: you can change the words first
+    type('mr octi my working chat should stop');
+    enter();
+    await until(() => /another chat/.test(text()));
+    r.guess = [bubble.querySelector('input').value, buttons(), sent.length];
+    bubble.querySelector('input').value = 'stop and use blue';
+    press('Choose the chat');
+    await until(() => /Which/.test(text()));
+    press('Shop');
+    await until(() => of('team-next').length === 5);
+    r.changed = [of('team-next')[4].team.goal, sent.length];
+  } else if (scene === 'daily') {
+    // His name at the end
+    say('user', 'write an essay about bees');
+    say('assistant', 'Bees are great.');
+    await wait(700);
+    // A photo waits in the message box: it is not in the chat yet, so he says that it stays behind.
+    const form = document.createElement('form');
+    composer.before(form);
+    form.append(composer);
+    const photo = Object.assign(document.createElement('button'), { type: 'button', ariaLabel: 'Remove file 1', textContent: 'x' });
+    form.append(photo);
+    type('send this chat to claude, mr octi');
+    enter();
+    await until(() => text());
+    r.photo = [text(), buttons(), of('team-next').length, sent.length];
+    press('Go to Claude without it');
+    await until(() => of('team-next').length);
+    r.goes = [of('team-next')[0].team.steps, of('team-next')[0].team.goal, box(), sent.length];
+    photo.remove();
+    await wait(500);
+    // How to get rid of him
+    type('mr octi how do i turn you off?');
+    enter();
+    await until(() => text());
+    r.off = [text(), box(), sent.length];
+    await clean();
+    // His name in the middle: the AI must not think that he belongs in the picture
+    type('write prompt to make a realstic apple and mr octi give the prompt to gemini');
+    enter();
+    await until(() => text());
+    r.middle = [text(), box(), sent.length];
+    await clean();
+    // The extension was updated, and this page still has the old one: your message must not go to the AI.
+    brain = false;
+    delete chrome.runtime.id;
+    type('mr octi get my logo from gemini');
+    enter();
+    await until(() => text());
+    r.updated = [text(), box(), sent.length];
+  } else if (scene === 'search') {
     // Enter goes to him and not to ChatGPT. What you typed stays until the results are there.
     type('mr octi get my logo from gemini');
     enter();

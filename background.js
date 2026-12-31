@@ -218,7 +218,8 @@ chrome.runtime.onConnect.addListener((port) => {
     } catch (e) {
       const code = e.code || 'unexpected';
       if (code !== 'cancelled') inLog([`Did not work: ${e.message}`]);
-      send({ type: 'error', code, text: e.message, report: { ...report(), code } });
+      const offline = globalThis.navigator?.onLine === false;
+      send({ type: 'error', code, text: offline ? 'You are offline. Connect to the internet and try again.' : e.message, report: { ...report(), code } });
     } finally {
       await closeTabs(job);
     }

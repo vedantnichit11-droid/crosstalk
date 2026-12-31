@@ -4,20 +4,31 @@
 globalThis.__acbOcti = {
   start({ me, here, sites, isSend, messageBox, typedIn, clear, fillIn, pressSend, userKey, answered, sleep, panel, button, close, make, hide, feel, ask,
     search, keywords, wordsInput, giveNow, giveTask, withoutBackup, backUp, tour }) {
-    const { sites: namesIn, called } = globalThis.__acbNames;
-    const GREETING = /^(?:(?:hi+|hello|hey|yo|sup|there|thanks?|thank you|help(?: me)?|are you (?:there|working|ok(?:ay)?|ready)|what can you do|what do you do|how does this work|how (?:do i|to) use (?:you|this|it)|show me how|who are you|how are you|good (?:morning|afternoon|evening|night)|bye)\b[\s!?.,]*)+$/i;
+    const { sites: namesIn, called, without } = globalThis.__acbNames;
+    const GREETING = /^(?:(?:hi+|hello|hey|yo|sup|there|thanks?|thank you|help(?: me)?|are you (?:there|working|ok(?:ay)?|ready)|what can you do|what do you do|how does this work|how (?:do i|to) use (?:you|this|it)|show me how|who are you|how are you|search|find|get|send|open|good (?:morning|afternoon|evening|night)|bye)\b[\s!?.,]*)+$/i;
     const QUESTION = /^(?:how|why|what|when|where|who|which|is|are|do|does|did|if|can i|could i|should i|may i|will)\b/i;
     // "Where is my friend Arjun?" may be in your other chats. "What should I cook?" and "do you know my name?" are for the AI.
     const ABOUT_YOU = /^(?=[^]*\b(?:my|mine|our|ours|we|us|i|me)\b)(?!.*\b(?:(?:should|can|could|would|must|to) (?:i|we)|(?:do|can|could|would|will|are) you)\b)(?:where|who|when|what|which|whats|wheres|whos|did|was|were|is|are|does|do|have|has)\b/i;
     const LOOK = /^(?:(?:please|pls|can you|could you)\s+)*(?:retr\w+|find|fetch|look (?:up|for)|search|recall|remember|remind)\b/i;
     const DONT = /^(?:please\s+)?(?:do not|don['’]?t|never|stop)\b/i;
     const CREATE = /\b(?:make|create|build|write|design|draw|generate|develop|plan|start)\b/i;
+    // About himself: where to switch him off. The AI on this page would only guess.
+    const LEAVE = /^(?:(?:please|pls|can you|could you|how (?:do|can) i|i want to)\s+)*(?:turn (?:yourself |it |you )?off|switch (?:yourself |you )?off|go away|leave(?: me alone)?|hide(?: yourself| you)?|shut up|get lost|close yourself|(?:delete|remove|uninstall|disable) (?:you|yourself|this extension|the extension|mr octi))[\s!?.]*$/i;
     const SURE = 0.9; // without his name he only asks if he is at least this sure
     const PATIENCE = 3; // after this many times "no" he stops asking
     let reading = false;
     let through = null; // this message is for the AI: { text, key }
     let plan = null; // what happens after your next message: { goal, mine, steps, results, key, at }
     let guess = null; // what you may have meant with a message without his name: { key, asks }
+
+    // A photo or file that waits in the message box is not part of this chat yet.
+    const FILE = '[data-testid="file-thumbnail"], uploader-file-preview, img[src^="blob:"], button[aria-label*="remove" i], button[aria-label*="delete" i]';
+    function waiting() {
+      const box = messageBox();
+      const around = box?.closest('form, fieldset, input-area-v2') || box?.parentElement?.parentElement;
+      return !!around && around !== document.body && [...around.querySelectorAll(FILE)].some((el) => el.getClientRects().length);
+    }
+    let leaveIt = ''; // you said that it should stay behind
 
     const list = (names) => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
     /** What is in the message box, with its lines. */
@@ -51,9 +62,15 @@ globalThis.__acbOcti = {
       const found = await Promise.race([ask({ type: 'understand', text, here: me, named: true }), sleep(4000)]);
       reading = false;
       if (written() !== text) { feel('idle'); return; } // you changed it
-      const words = text.slice(called(text).to).replace(/^[\s,.:;!?-]+/, '');
+      const words = without(text);
       plan = null;
       if (!words || GREETING.test(words)) { await clear(text); hello(); return; }
+      if (LEAVE.test(words)) {
+        await clear(text);
+        panel('You can put me away: click the Crosstalk icon at the top right of your browser (maybe behind the puzzle piece), open Options and untick “Show Mr Octi”. To remove Crosstalk completely, right-click that icon and choose Remove.', close());
+        return;
+      }
+      if (!found && !globalThis.chrome?.runtime?.id) { panel('I was updated. Refresh this page, then ask me again. Copy your message first, so that it doesn’t get lost.', close()); feel('dizzy'); return; }
       if (!found) { passOn(text); return; }
       const { asks, anywhere, steps, now, mine, backup } = found;
       const next = { goal: words, mine, steps, key: userKey(), at: Date.now() };
@@ -64,8 +81,28 @@ globalThis.__acbOcti = {
         if (anywhere) offerLook(text, words, asks[0].query, go); else go(asks); // no AI was named, so he asks before he looks in all of them
         return;
       }
+      if (now && steps.length === 1 && steps[0].open) { // into a chat that is already open
+        if (steps[0].text) { await clear(text); giveTask(steps[0]); return; }
+        if (waiting() && leaveIt !== text) {
+          panel('The file in your message box was not sent yet, so I can’t take it along. Add it in the other chat yourself, or send it here first and then ask me.',
+            button('Go without it', () => { leaveIt = text; hide(); read(text).catch(() => { reading = false; }); }, true), close());
+          feel('puzzled');
+          return;
+        }
+        if (!answered()) { panel(`This chat is still empty, so there is nothing to take along yet. If you want to send a text, write it after a colon: “Mr Octi, send this to ${steps[0].site ? `my open ${sites[steps[0].site] || here} chat` : 'my other open chat'}: …”`, close()); feel('puzzled'); return; }
+        await clear(text);
+        giveNow(steps, words);
+        return;
+      }
       // Is there something to do here first? "Make a shop site and let Claude do the CSS"
       const first = !now && (mine || CREATE.test(steps.reduce((t, s) => t.replace(s.task || ' ', ' '), words)));
+      if (steps.length && !first && waiting() && leaveIt !== text) {
+        const to = sites[steps[0].site];
+        panel(`The file in your message box was not sent yet, so I can’t take it along. Add it in ${to} yourself, or send it here first and then ask me.`,
+          button(`Go to ${to} without it`, () => { leaveIt = text; hide(); read(text).catch(() => { reading = false; }); }, true), close());
+        feel('puzzled');
+        return;
+      }
       if (steps.length && !first && answered()) { await clear(text); giveNow(steps, words); return; }
       if (steps.length === 1 && !first) { // an empty chat
         if (steps[0].task) { await clear(text); giveTask(steps[0]); return; }
@@ -88,7 +125,7 @@ globalThis.__acbOcti = {
         feel('happy');
         return;
       }
-      unsure(text, words);
+      unsure(text, words, found.other);
     }
 
     async function fillOwn(text, own, next, news) {
@@ -107,7 +144,15 @@ globalThis.__acbOcti = {
     }
 
     /** He found no job in it. With another AI in the message there may be one, so he asks. */
-    function unsure(text, words) {
+    function unsure(text, words, other) {
+      if (other && !QUESTION.test(words) && !CREATE.test(words)) { // the AI here cannot reach that chat and would only pretend
+        const go = async () => { const say = input.value.trim(); if (say) { await clear(text); giveTask({ site: other.site, task: '', open: true, text: say }); } };
+        const input = wordsInput(other.text, go);
+        input.setAttribute('aria-label', 'What to write in the other chat');
+        panel('Is this for another chat that is open? Then I’ll write there:', input, button('Choose the chat', go, true), button(`Send it to ${here}`, () => passOn(text)), close());
+        feel('puzzled');
+        return;
+      }
       const others = [...new Set(namesIn(words).map((n) => n.site))].filter((s) => s !== me);
       if (!others.length && words.length < 200 && (ABOUT_YOU.test(words) || LOOK.test(words))) { offerLook(text, words); return; }
       if (!others.length || QUESTION.test(words)) { passOn(text); return; }

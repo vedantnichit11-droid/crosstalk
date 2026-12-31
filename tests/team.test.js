@@ -101,6 +101,23 @@ test('the message for the next assistant', () => {
   assert.equal(line(team), 'ChatGPT ✓ → Claude … → ChatGPT');
 });
 
+test('a prompt that is handed over is carried out, not written again', () => {
+  const said = 'write prompt to make a realstic apple and give the prompt to gemini'; // from a user: Gemini only wrote a better prompt
+  assert.deepEqual(short(said), ['', 'gemini: ']);
+  assert.deepEqual(short('write a poem and give the poem to claude'), ['', 'claude: ']);
+  assert.deepEqual(short('make a site with html and css and give the css to claude'), ['', 'claude: the css'], 'that is still a task');
+  assert.deepEqual(plan('give the prompt to gemini', 'chatgpt').steps, [{ site: 'gemini', task: '', only: true }]);
+  const to = (goal, task = '', more = {}) => compose({ goal, steps: [{ site: 'chatgpt', task: '' }, { site: 'gemini', task, ...more }], at: 1, note: 'A photo of an apple' });
+  for (const t of [to(said), to(said, '', { only: true })]) {
+    assert.match(t, /Your part now: do what the prompt that ChatGPT wrote says[^]*make that picture\. Do not rewrite or improve the prompt\.[^]*A photo of an apple/);
+    assert.doesNotMatch(t, /classes|files|for reference/);
+  }
+  assert.match(to('write a prompt for a logo, then gemini makes the image', 'the image'), /Your part now: the image\. Follow the prompt that ChatGPT wrote\. Do not rewrite/);
+  assert.match(to('write a prompt for a logo', 'improve the prompt'), /Your part now: improve the prompt\.\n/);
+  assert.match(to('write a poem about bees'), /You are the last one, so give me the finished result\./);
+  assert.match(to('make a website about prompts', 'the css'), /Your part now: the css\.\nKeep the names, ids and classes/);
+});
+
 test('it ends at the last assistant you name, and comes back only if you say so', () => {
   const read = (said) => { const p = plan(said, 'chatgpt'); return p && [p.mine, ...p.steps.map((s) => `${s.site}${s.last ? ' last' : s.task ? `: ${s.task}` : ''}`)]; };
   for (const [said, ...want] of [
@@ -163,6 +180,7 @@ test('an assistant says who is next', () => {
 });
 
 // ---- Moving the work ----
+let names = {}; // what a page says about its chat
 const listeners = [];
 const on = (list) => ({ addListener: (f) => { list?.push(f); } });
 const kept = {};
@@ -177,7 +195,7 @@ globalThis.chrome = {
   windows: { update: async (id) => { did.push(`window ${id}`); } },
   tabs: { query: async ({ url }) => tabs.filter((t) => t.url.startsWith([url].flat()[0].replace('*', ''))), get: async (id) => tabs.find((t) => t.id === id), remove: async () => {},
     update: async (id) => { did.push(`show ${id}`); }, reload: async (id) => { did.push(`reload ${id}`); },
-    sendMessage: async (id, m) => { did.push(`${m.type} ${id}`); if (!heard) throw new Error('nobody'); return true; },
+    sendMessage: async (id, m) => { did.push(`${m.type} ${id}`); if (!heard) throw new Error('nobody'); return m.type === 'team-name' ? names[id] : true; },
     create: async ({ url }) => { did.push(url); return { id: url.includes('gemini') ? 60 : 50 }; } },
   scripting: { executeScript: async ({ args }) => {
     if (!args) return [{}];
@@ -218,6 +236,41 @@ test('from ChatGPT to Claude to Gemini and back to the first chat', async () => 
   heard = false;
   await tell({ type: 'team-next', team: third, from: 'gemini', path: '/app/ff', plain: 'My script' }, gemini);
   assert.deepEqual(did.splice(0).at(-1), 'reload 1', 'a page from before an update is loaded again');
+});
+
+test('into a chat that is already open, also of the same assistant', async () => {
+  const me = { id: 1, windowId: 1, index: 0, status: 'complete', url: 'https://claude.ai/chat/aa-1', title: 'Apple prompt - Claude', lastAccessed: 99 };
+  const tab = (id, url, title, lastAccessed) => ({ id, windowId: 1, index: id, status: 'complete', url, title, lastAccessed });
+  tabs = [me, tab(2, 'https://claude.ai/chat/bb-2', 'Bakery website - Claude', 5), tab(3, 'https://claude.ai/chat/cc-3', 'Claude', 9), tab(4, 'https://claude.ai/new', 'Claude', 20), tab(5, 'https://claude.ai/chat/aa-1', 'Apple prompt - Claude', 21),
+    tab(6, 'https://gemini.google.com/u/1/app/ff01', 'Google Gemini', 7), tab(7, 'https://chatgpt.com/g/g-p-1/c/dd-4', 'ChatGPT - Logo ideas', 6), tab(8, 'https://claude.ai/settings/profile', 'Settings', 30)];
+  names = { 3: { said: 'write my essay' }, 6: { said: 'plan a trip' } };
+  heard = true;
+  assert.deepEqual(await tell({ type: 'team-open', site: 'claude' }, me), { chats: [{ site: 'claude', path: '/chat/cc-3', name: 'write my essay', busy: false }, { site: 'claude', path: '/chat/bb-2', name: 'Bakery website', busy: false }] }, 'the last used first, without this chat and without empty pages');
+  assert.deepEqual((await tell({ type: 'team-open', site: '' }, me)).chats.map((c) => [c.site, c.name]), [['claude', 'write my essay'], ['gemini', 'plan a trip'], ['chatgpt', 'Logo ideas'], ['claude', 'Bakery website']]);
+  names[2] = { said: 'x', busy: true };
+  assert.deepEqual((await tell({ type: 'team-open', site: '' }, me)).chats.map((c) => [c.name, c.busy])[0], ['Bakery website', true], 'the one that is writing is on top');
+  did.splice(0);
+
+  const prompt = 'Create a realistic apple on a table with soft light. '.repeat(12).trim();
+  sites = { __acbClaude: chat({ role: 'You', text: 'write a prompt and a page' }, { role: 'Claude', text: `The prompt:\n\`\`\`\n${prompt}\n\`\`\`\n\n**style.css**\n\`\`\`css\n${css}\`\`\`` }) };
+  const step = { site: 'claude', task: '', open: true, only: true, path: '/chat/bb-2', name: 'Bakery website' };
+  const send = (more = {}) => tell({ type: 'team-next', team: { goal: 'x', steps: [{ site: 'claude', task: '' }, { ...step, ...more }], at: 0, files: [] }, from: 'claude', path: '/chat/aa-1' }, me);
+  assert.deepEqual(await send(), { ok: true });
+  assert.deepEqual(did.splice(0), ['show 2', 'team 2'], 'to that tab, not to a new one and not to itself');
+  assert.deepEqual([kept.team2.path, kept.team2.files.map((f) => f.name)], ['/chat/bb-2', ['style.css']]);
+  assert.ok(kept.team2.note.includes(prompt), 'a prompt in a code block is no file, so it stays in the text');
+  assert.doesNotMatch(kept.team2.note, /color: brown|You: /, 'only the last answer, and its code only once');
+  await send({ all: true });
+  assert.match(kept.team2.note, /^You: write a prompt and a page/);
+
+  const long = `${'A very long prompt with many words. '.repeat(400)}THE END`;
+  sites = { __acbClaude: chat({ role: 'You', text: 'write a long prompt' }, { role: 'Claude', text: long }) };
+  await send();
+  assert.deepEqual([kept.team2.files[0].name, kept.team2.files[0].text.endsWith('THE END'), kept.team2.note], ['text from Claude.txt', true, ''], 'nothing of it is lost');
+  assert.match((await send({ path: '/settings' })).error, /can’t find that chat/);
+  did.splice(0);
+  delete kept.team2;
+  names = {};
 });
 
 test('a chat with several jobs: only what belongs to this one goes along', async () => {
@@ -535,6 +588,22 @@ test('the page: an old text that was not sent', async () => {
   }
   assert.match(b.asked[0], /other text in it\. Should I replace it with ChatGPT’s part\?/);
   assert.equal(b.asked[1], 'my own words', 'yours stays until you say so');
+});
+
+test('the page: a chat that is still writing is told something', async () => {
+  const r = await page('told');
+  assert.deepEqual([r.box, r.writing, r.clicked, r.sent, r.kept], ['stop', true, 0, 0, null], 'the words are in the message box at once, and nothing was pressed');
+  assert.match(r.text, /^This is what you want to say here\. The message is ready\. Check it and press Enter\./);
+});
+
+test('the page: work from another chat comes into this one', async () => {
+  const r = await page('opened');
+  assert.deepEqual(r.waits, ['ChatGPT is still writing. I’ll wait until it is done.', '', 0]);
+  assert.match(r.there[0], /^Here it is, from your other chat\. Attached: style\.css/);
+  assert.match(r.there[1], /^I am bringing this over from another chat with you\.[^]*What to do with it: use this style\.[^]*Here is the style\./);
+  assert.deepEqual(r.there[2], ['style.css'], 'also a file from the same assistant: this chat does not have it');
+  assert.deepEqual(r.name, { busy: false, said: 'make a shop' });
+  assert.deepEqual(r.after, ['', 0, 0, null], 'then it is an ordinary chat again');
 });
 
 test('the page: the menu stays simple when no work is waiting', async () => {

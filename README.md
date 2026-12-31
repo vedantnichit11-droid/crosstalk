@@ -47,6 +47,8 @@ ChatGPT opens, and Mr Octi shows you around in four short steps. Just be logged 
 | `Mr Octi, get my logo from Gemini` | He finds it and attaches it |
 | `Mr Octi, what did I do in ChatGPT yesterday?` | He finds yesterday's chats |
 | `Mr Octi, send this chat to Claude` | Claude opens with your last messages and files |
+| `Mr Octi, send this to my current Claude chat` | He shows your open Claude chats, and it goes into the one you pick |
+| `Mr Octi, tell my working chat to use blue` | He writes “use blue” in the open chat you pick |
 | `Mr Octi, make a bakery website. You do the HTML, Claude the CSS.` | Each AI does its part, one after the other |
 | `Mr Octi, if you hit the limit, go on with Gemini` | He offers Gemini when your messages are used up |
 

@@ -1015,6 +1015,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
   let later = ''; // you clicked Not now for the answer to this message
   let handed = null; // what was handed over from here, in case you closed the other tab
   let still = { text: '', n: 0 };
+  let waitsFor = ''; // userKey() before a message that was filled in once, without a plan after it
 
   const ask = async (msg) => { try { return await chrome.runtime.sendMessage(msg); } catch { return null; } };
   const keepTeam = () => ask({ type: 'team-keep', team });
@@ -1071,6 +1072,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     if ((!team || !onTeamChat(key)) && codes.some((c) => c.site !== me) && planned === key && later !== key && !Team.MARK.test(saidLast())) {
       begin(goalOf(saidLast()), '', []);
     }
+    if (waitsFor && key !== waitsFor) { waitsFor = ''; if (teamBox && !team) hide(); } // you sent it
     if (!team) return false;
     if (!team.sent) {
       if (key === team.before || team.before === undefined || !Team.MARK.test(saidLast())) return false;
@@ -1160,9 +1162,30 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     feel(question ? 'puzzled' : 'idea', [next.site]);
   }
 
+  /** "…to my current Claude chat": shows which ones are open, by name, because in the wrong one it would only be in the way. */
+  async function chooseChat(plain, job, pass) {
+    const next = job.steps[job.at + 1];
+    const app = Team.NAME[next.site] || '';
+    feel('think');
+    const found = await ask({ type: 'team-open', site: next.site });
+    if (!found) { panel('The extension was updated. Refresh this page and try again.', close()); feel('dizzy'); return; }
+    const go = (to) => handOver(plain, { ...job, steps: job.steps.map((s) => (s === next ? { ...s, ...to } : s)) }, pass);
+    const { chats } = found;
+    const fresh = app && next.site !== me ? [button(`A new ${app} chat`, () => go({ open: false }))] : [];
+    if (!chats.length) {
+      panel(`I can’t see ${app && next.site !== me ? `an open ${app} chat` : `another open ${app ? `${app} ` : ''}chat`}. Open it in a tab, then click Look again.`, button('Look again', () => chooseChat(plain, job, pass), true), ...fresh, close());
+      feel('puzzled');
+      return;
+    }
+    const label = ({ site, name, busy }) => { const n = name.replace(/\s+/g, ' ').trim(); return `${n ? (n.length > 45 ? `${n.slice(0, 45)}…` : n) : 'Chat without a name'}${app ? '' : ` (${Team.NAME[site]})`}${busy ? ' · writing now' : ''}`; };
+    panel(`${next.fresh ? `I’ll write “${job.goal.length > 120 ? `${job.goal.slice(0, 120)}…` : job.goal}” there. ` : ''}${chats.length > 1 ? `Which ${app ? `${app} ` : ''}chat should get it?${chats[0].busy ? '' : ' The one you used last is on top.'}` : `Shall I take it to this ${app ? `${app} ` : ''}chat?`}`, ...chats.map((c, i) => button(label(c), () => go({ site: c.site, path: c.path, name: c.name }), !i)), ...fresh, close());
+    feel('idea', [...new Set(chats.map((c) => c.site))].filter((s) => s !== me));
+  }
+
   /** plain: without reading the chat, only with the text of the answer on the page. pass: this one did nothing, so there is nothing to read. */
   async function handOver(plain, job = team, pass = false) {
     const next = job.steps[job.at + 1];
+    if (next.open && !next.path) { await chooseChat(plain, job, pass); return; }
     const name = Team.NAME[next.site];
     const text = answer()?.textContent.trim() || '';
     panel(pass ? `Opening ${name}…` : `Collecting what ${here} made…`);
@@ -1312,6 +1335,11 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     const before = userKey();
     const since = Date.now();
     const own = () => (work.path ? armed?.at >= since : userKey() !== before); // you sent something yourself instead of waiting
+    if (work.steps[work.at].open && !work.steps[work.at].fresh && visible(STOP)) { // what is brought can wait. What you want to say to it, such as "stop", cannot
+      panel(`${here} is still writing. I’ll wait until it is done.`);
+      for (let i = 0; i < 3000 && team === work && visible(STOP) && !own(); i++) await sleep(300);
+      if (team !== work) return;
+    }
     for (let i = 0; i < 100 && !own() && !(boxReady() && (!work.path || hasChat())) && !Limit?.look(SEL); i++) await sleep(300);
     await sleep(1500); // the page is still starting and may clear the box
     if (team !== work) return;
@@ -1338,14 +1366,15 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     const since = Date.now();
     const composer = messageBox();
     const step = team.steps[team.at];
-    const title = step.rescue && !step.last ? `${here} goes on with the work.${drawing()}` : step.last ? 'Last step: everything gets put together.' : `${here}’s part${step.task ? `: ${step.task}` : ''}.` + drawing();
-    const there = team.path ? team.files.filter((f) => f.from === me && Team.isPicture(f)) : []; // back in the chat where these pictures are
+    const opened = step.open && !team.steps[team.at + 1]; // from another chat into this one
+    const title = opened ? (step.fresh ? 'This is what you want to say here.' : 'Here it is, from your other chat.') : step.rescue && !step.last ? `${here} goes on with the work.${drawing()}` : step.last ? 'Last step: everything gets put together.' : `${here}’s part${step.task ? `: ${step.task}` : ''}.` + drawing();
+    const there = team.path && !step.open ? team.files.filter((f) => f.from === me && Team.isPicture(f)) : []; // back in the chat where these pictures are
     const files = withFiles ? team.files.filter((f) => !there.includes(f)) : [];
     const text = Team.compose({ ...team, files, there });
     if (composer && isLeftover(typedIn(composer))) await clear(typedIn(composer));
     if (!composer || typedIn(composer)) {
       const replace = async () => { const box = messageBox(); if (box) await clear(typedIn(box)); await fillWork(withFiles); };
-      panel(`Your message box has other text in it. Should I replace it with ${here}’s part?`, button('Replace it', replace, true), close());
+      panel(`Your message box has other text in it. Should I replace it with ${opened ? 'what I brought' : `${here}’s part`}?`, button('Replace it', replace, true), close());
       return;
     }
     if (files.length) await deliverFiles(text, { path: pathNow(), user: userKey() }, files, { title, textOnly: () => fillWork(false), more: leftOut(team.left) });
@@ -1354,7 +1383,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
       panel('I could not fill in the message box. Copy the text and paste it there.', copy, close());
     }
     teamBox = host.isConnected;
-    if (step.fresh) { team = null; keepTeam(); } // simply your own message
+    if (step.fresh || opened) { team = null; keepTeam(); waitsFor = userKey(); } // simply your own message
     if (times < 3 && typedIn(messageBox())) stay(text, files, since, () => { team = work; keepTeam(); return fillWork(withFiles, times + 1); });
   }
   /** A page that is still starting can clear its message box, put a new one there, or bring back an old text. Then the work goes in again, unless you did something yourself. */
@@ -1384,6 +1413,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     } finally { document.removeEventListener('keydown', typing, true); }
   }
   chrome.runtime.onMessage.addListener((msg, _, respond) => {
+    if (msg.type === 'team-name') respond({ busy: !!visible(STOP), said: saidIn(document.querySelector(SEL.user)).replace(/\s+/g, ' ').slice(0, 80) });
     if (msg.type !== 'team') return;
     respond(true);
     arrive();
@@ -1480,10 +1510,10 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
       begin(goalSoFar(), '', steps.length === 1 ? [{ ...steps[0], only: true }] : steps);
       team.asked = asked;
       planned = later = userKey();
-      if (gone[steps[0].site]) offerNext(); else handOver();
+      if (gone[steps[0].site] && !steps[0].open) offerNext(); else handOver();
     },
     /** Nothing was made here, so the other one only gets what it should do. */
-    giveTask: ({ site, task }) => handOver(false, { goal: task, steps: [{ site: me, task: '' }, { site, task: '', fresh: true }], fixed: true, at: 0, files: [] }, true),
+    giveTask: ({ site, task, open, text }) => handOver(false, { goal: text || task, steps: [{ site: me, task: '' }, { site, task: '', fresh: true, ...(open ? { open } : {}) }], fixed: true, at: 0, files: [] }, true),
     backUp(list) { wished = { path: pathNow(), sites: list }; },
   });
 

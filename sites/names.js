@@ -29,22 +29,55 @@ globalThis.__acbNames = (() => {
     for (const m of text.matchAll(/\bcha[a-z]?\s(?:g[ptb]{2}|gpt)\b|[a-z]+/gi)) {
       // GPT-J, GPT-4 or "GPT models" are models and not the ChatGPT app.
       if (/^gpt$/i.test(m[0]) && /^(?:-\w|\s?\d|\s(?:models?|api|neo)\b)/i.test(text.slice(m.index + 3))) continue;
+      // Painters and engineers: "an essay about Claude Monet"
+      if (/^claude$/i.test(m[0]) && /^\s(?:monet|debussy|shannon|van damme|rains|chabrol|bernard|juncker|makelele|giroux)\b/i.test(text.slice(m.index + 6))) continue;
       const site = siteOf(m[0]);
       if (site) out.push({ site, from: m.index, to: m.index + m[0].length });
     }
     return out;
   }
 
-  const HELLO = /^(?:hey|hi+|hello|yo|ok|okay|okk|so|uh|um|umm|please|pls|dear|oh|and|now|listen)$/i;
+  const HELLO = /^(?:hey|hi+|hello|yo|ok|okay|okk|so|uh|um|umm|please|pls|plz|dear|oh|and|now|listen|there|good|morning|afternoon|evening|night|thanks|alright|well|also|then|but|bro)$/i;
   const HIM = ['octi', 'octy', 'okti', 'octee', 'ochtee'];
   const REAL = /^(?:octet|octets|octa|okta|octo|octal)$/; // real words that are only one letter away from his name
   const ASKING = /^(?:is|was|are|am|be|do|does|did|has|had|can|will|who|whos|what|why|how|when|if|says?|said|by|vs)$/; // "is Octi working?" is about him
+  const NOT_HIM = /^(?:about|for|by|of|named|called|is|was|are|like|as|and|or|with|without|meet|the|a|my|your|does|do|did|has|can|will|to|from|on|in|at|than|who|whos|what|see|love|hate|featuring|starring|into)$/i;
   const nearest = (x, names) => Math.min(...names.map((n) => off(x, n)));
   /**
    * Does the message begin with his name? Then where that is: { from, to }.
+   * At the end is fine too: "get my logo from Gemini, Mr Octi". Then `last` is true.
+   * And in the middle, if a job follows: "write a prompt and Mr Octi give it to Gemini". Then `middle` is true.
    * It compares letters instead of knowing typos: the better one half fits ("mr" or "octi"), the worse the other may be.
    */
   function called(text) {
+    return atStart(text) || atEnd(text) || inside(text);
+  }
+  /** "A story about Mr Octi" is not for him, so there has to be a comma before his name, or the name of an AI in the message. */
+  function atEnd(text) {
+    const m = text.slice(-400).match(/([a-z]*)([\s,.!?]+)((?:mr|mister)\.?\s+(?:oct[iy]|octopus))[\s.!?]*$/i);
+    if (!m || !(/[,.!?]/.test(m[2]) || (sites(text).length && !NOT_HIM.test(m[1])))) return null;
+    const from = text.length - m[0].length + m[1].length + m[2].length;
+    return /[a-z]{2}/i.test(text.slice(0, from)) ? { from, to: from + m[3].length, last: true } : null;
+  }
+  // "A story about a cat and Mr Octi, then…" is not for him: a job has to follow his name at once, with the name of an AI.
+  const JOB = '(?:please\\s+|pls\\s+|can you\\s+)?(?:give|send|hand|pass|transfer|forward|share|move|bring|take|get|fetch|let|ask|tell|have)\\b';
+  const INSIDE = new RegExp(`(?:[,.;:!?\\n]\\s*(?:(?:and|then|also|now|so)\\s+)*|\\s(?:and|then|also|now)\\s+)((?:mr|mister)\\.?\\s+(?:oct[iy]|octopus))(?=\\s+${JOB}|\\s*[,:]\\s*${JOB})`, 'gi');
+  function inside(text) {
+    for (const m of text.slice(0, 6000).matchAll(INSIDE)) {
+      const to = m.index + m[0].length;
+      // "An apple and Mr Octi, give it to Gemini": there he is in the picture
+      if (/^\s*[,:]/.test(text.slice(to)) && /(?:^|\s)and\s+$/i.test(m[0].slice(0, -m[1].length))) continue;
+      if (sites(text.slice(to).split(/[.!?\n]/)[0]).length) return { from: to - m[1].length, to, middle: true };
+    }
+    return null;
+  }
+  /** The message without his name. */
+  function without(text) {
+    const him = called(text);
+    if (him?.middle) return `${text.slice(0, him.from)}${text.slice(him.to).replace(/^[\s,:]+/, '')}`;
+    return !him ? text : him.last ? text.slice(0, him.from).replace(/[\s,]+$/, '') : text.slice(him.to).replace(/^[\s,.:;!?-]+/, '');
+  }
+  function atStart(text) {
     const w = [...text.slice(0, 80).matchAll(/[a-z]+/gi)].slice(0, 5);
     let i = 0;
     while (i < 3 && w[i] && HELLO.test(w[i][0])) i++;
@@ -68,5 +101,5 @@ globalThis.__acbNames = (() => {
     return null;
   }
 
-  return { sites, called };
+  return { sites, called, without };
 })();

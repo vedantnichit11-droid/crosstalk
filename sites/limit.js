@@ -12,6 +12,7 @@ globalThis.__acbLimit ??= (() => {
     `${NOT_YET}\\byou(?:['’]ve| have|['’]re| are)?\\s+(?:now\\s+)?(?:hit|reached|used up|used all|exceeded|at)\\s+(?:your|the|our|all)\\b[^.!?\\n]{0,60}?\\b(?:limits?|quota|messages|usage)\\b`,
     String.raw`\b(?:usage|messages?|session|weekly|daily|hourly|plan|free|\d+-hour|image|generation)\s+limit\s+(?:has been\s+|was\s+|is\s+)?(?:reached|hit|exceeded|used up)\b`,
     String.raw`^\W*limit reached\b`,
+    String.raw`\byou (?:can['’]?t|cannot) (?:generate|create|make) (?:any )?more (?:images|pictures|photos)\b`,
     `${NOT_YET}\\b(?:you(?:['’]re| are)\\s+)?out of (?:free )?(?:messages|usage|prompts)\\b`,
     String.raw`\b(?:no|0|zero)\s(?:more\s|free\s)*(?:messages|prompts)\s+(?:left|remaining)\b`,
   ].join('|'), 'i');

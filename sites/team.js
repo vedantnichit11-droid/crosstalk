@@ -6,7 +6,7 @@ globalThis.__acbTeam ??= (() => {
   const SITE = [['chatgpt', /^(chat ?)?gpt$/i], ['gemini', /^gemini$/i], ['claude', /^claude?$/i]];
   const siteOf = (word) => SITE.find(([, r]) => r.test(word))[0];
   const APP = /\b(chat ?gpt|gpt|gemini|claude?)\b/gi;
-  const MARK = /I am building something with several AI assistants, one after another\./; // starts the messages written here
+  const MARK = /I am building something with several AI assistants, one after another\.|I am bringing this over from (?:another chat with you|my chat with (?:ChatGPT|Gemini|Claude))\./; // starts the messages written here
 
   // How an assistant says that its part is done and who is next: [[next claude: write the CSS for index.html]]
   const CODE = /\[\[\s*next\s+(chat ?gpt|gpt|gemini|claude)\s*[:：]\s*((?:[^\]\n]|\](?!\])){0,400}?)\s*\]\]/gi;
@@ -35,7 +35,13 @@ globalThis.__acbTeam ??= (() => {
   const VAGUE = /^(?:(?:some|the|a|an|few|more|other|of|its|his|her|their|own)\b\s*)*(?:stuff|things?|work|parts?|tasks?|bits?|it|something)?$/i;
 
   /** "Hand over your code": that is what goes along, and not what the next one should do. */
-  const MADE = /^(?:(?:all\s+(?:of\s+)?)?your\b.*|(?:(?:all|of|the|this|that|whole|full|complete|finished|final)\s+)*(?:code|files?|results?|output|project))$/i;
+  const MADE = /^(?:(?:all\s+(?:of\s+)?)?your\b.*|(?:(?:all|of|the|this|that|whole|full|complete|finished|final)\s+)*(?:code|files?|results?|output|project|prompts?))$/i;
+  /** "Write a poem and give the poem to Claude": the poem goes along too. But the CSS in "make a site and give the css to Claude" is a task. */
+  const isMade = (thing, before) => {
+    if (MADE.test(thing)) return true;
+    const noun = thing.match(/^(?:the|this|that|it)\s+([\w-]+)$/i)?.[1].replace(/[^\w-]/g, '');
+    return !!noun && new RegExp(`\\b(?:create|make|build|write|design|draw|generate|sketch|paint)\\s+(?:me\\s+)?(?:(?:a|an|the|one|some|my)\\s+)?(?:(?!(?:and|with|for|about|of|to|in)\\b)[\\w-]+\\s+){0,2}${noun}\\b`, 'i').test(before);
+  };
   const DUTIES = new RegExp(`^(?:['’]ll|${DUTY})\\b\\s*`, 'i');
 
   /** "to do the CSS, and let" -> "the CSS". Empty if you did not really say what. */
@@ -154,7 +160,7 @@ globalThis.__acbTeam ??= (() => {
       // "…then pass it to Claude for the CSS"
       const goal = given && /^\s*(?:to|for)\s/i.test(after) ? taskIn(after.replace(/^\s*for\b/i, '')) : ''; // "…the picture to Gemini to add a person"
       const thing = given ? taskIn(given.slice(1).find(Boolean) || '') : '';
-      const task = given ? [MADE.test(thing) ? '' : thing, goal].filter(Boolean).join(': ') : taskIn(after);
+      const task = given ? [!goal && isMade(thing, text.slice(0, from - given[0].length)) || MADE.test(thing) ? '' : thing, goal].filter(Boolean).join(': ') : taskIn(after);
       if (site === here) { clear = true; mine ||= task; return; }
       if (told || (given && !/\b(?:where|that|which|about|how)\b[^,.;\n]*$/i.test(before)) || (DUTIES.test(after.trim()) && !TALE.test(text))) clear = true;
       steps.push({ site, task });
@@ -227,6 +233,10 @@ globalThis.__acbTeam ??= (() => {
   const isPicture = (f) => !!(f.picture || f.web) || /^picture\b|\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name);
   /** The message for the assistant whose turn it is. there: files that this chat already has, so they are not attached again. */
   const WHY = { all: 'but my usage limit there ran out before it was finished', pictures: 'but it cannot make more pictures for now', chat: 'but that chat got too long' };
+  // Names, classes and complete files only matter if the work is code.
+  const CODING = /\b(?:html?|s?css|js|javascript|typescript|python|java|sql|php|code|coding|script|web ?sites?|sites?|web|pages?|apps?|application|games?|program|extension|bot|backend|frontend|api)\b|\.(?:html?|s?css|[jt]sx?|py|java|php|sql|json|zip)\b/i;
+  // "Write a prompt for a logo and give it to Gemini": it should do what the prompt says, and not write another one.
+  const PROMPT = /\b(?:write|make|create|generate|give|need|want)\s+(?:me\s+)?(?:(?:a|an|the|one|some)\s+)?(?:(?!(?:and|with|for|about|of|to|in|that)\b)[\w-]+\s+){0,2}prompts?\b(?!\s+(?:apps?|sites?|website|page|tool|library|generator|manager|builder|engineering)\b)/i;
   function compose({ goal, steps, at, files = [], there = [], note = '', tail = '', more = [] }) {
     const pictures = files.length > 0 && files.every(isPicture);
     const step = steps[at];
@@ -238,6 +248,18 @@ globalThis.__acbTeam ??= (() => {
     const first = NAME[steps[0].site];
     const next = steps[at + 1];
     const end = !next && !step.only && !step.last; // does its part, and puts everything together
+    const coding = CODING.test([goal, ...steps.map((s) => s.task || ''), ...files.map((f) => f.name)].join('\n'));
+    const prompt = at === 1 && !saved && !step.last && PROMPT.test(goal) && !/\bprompts?\b|^(?:check|improve|review|fix|translate|shorten|rewrite)\b/i.test(step.task || '');
+    if (step.open && !next && !saved && !step.last) { // into a chat that already knows what it is about
+      const task = (step.task || '').replace(/[\s.!?]+$/, '');
+      return [
+        `I am bringing this over from ${before.at(-1)?.site === step.site ? 'another chat with you' : `my chat with ${by}`}. Everything you need is in this message, so do not search my other chats.`,
+        task ? `What to do with it: ${safe(task)}.` : 'Use it for what we are doing here.',
+        files.length ? `Attached files: ${files.map((f) => safe(f.name)).join(', ')}` : '',
+        more.length ? `These files did not fit into this message, so ask me if you need them: ${more.map(safe).join(', ')}` : '',
+        note ? `${step.all ? 'The last messages of that chat' : `What ${by} wrote there`}:\n[start]\n${safe(note).replace(/\[(?=(?:start|end)\])/gi, '[ ')}\n[end]` : '',
+      ].filter(Boolean).join('\n');
+    }
     return [
       'I am building something with several AI assistants, one after another. Everything you need is in this message, so do not search my other chats.',
       saved ? `${by} was working on this, ${WHY[saved] || 'but it was not finished'}. You go on from there. I asked: “${safe(short(goal, 6000))}”`
@@ -247,8 +269,10 @@ globalThis.__acbTeam ??= (() => {
       step.last && pictures && !saved ? `Your part now: the last check. ${by} made the attached ${files.length > 1 ? 'pictures. If they are' : 'picture. If it is'} what I asked for, do not make or change any picture: say in one sentence that ${files.length > 1 ? 'they are' : 'it is'} finished. Only if something I asked for is missing, change the attached picture${files.length > 1 ? 's' : ''}.${step.task && !/^put everything together$/i.test(step.task) ? ` ${by} adds: “${safe(step.task)}”` : ''}`
         : step.last ? `Your part now: put everything together. Check that all parts fit, fix what does not, and give me the complete result.${step.task ? ` ${by} adds: “${safe(step.task)}”` : ''}`
         : saved ? `Your part now: go on exactly where it stopped, and finish ${step.task ? `this: ${safe(step.task)}` : 'everything I asked for'}.`
+        : prompt ? `Your part now: ${step.task ? `${safe(step.task)}. Follow the prompt that ${by} wrote` : `do what the prompt that ${by} wrote says, and give me the result. If it describes a picture, make that picture`}. Do not rewrite or improve the prompt.`
         : `Your part now: ${step.task ? safe(step.task) : step.only ? 'go on with this work from where it stopped' : 'the most useful next part. Decide what that is from what is already there'}.`,
       step.last || step.only || (saved && pictures) ? '' : pictures ? `Do only this part, and keep everything else in the picture as it is.${end ? ' You are the last one, so give me the finished picture.' : ''}`
+        : !coding ? (end ? 'You are the last one, so give me the finished result.' : 'Do only this part.')
         : `${end ? '' : 'Do only this part. '}Keep the names, ids and classes that are already used, and give complete files, not only the changes.${end ? ' You are the last one: after your part, put everything together, check that all parts fit, fix what does not, and give me the complete result with all files.' : ''}`,
       end || step.last ? 'The work ends with you, so do not add a line that passes it on.' : '',
       next ? `When your part is done, end your answer with this line, so that my browser extension can pass the work on. Change the words after the colon to what ${NAME[next.site]} has to know:\n[[next ${next.site}: ${safe(next.last ? 'put everything together' : next.task || 'the next part').replace(/[\]\n]/g, ' ')}]]` : '',
@@ -257,7 +281,7 @@ globalThis.__acbTeam ??= (() => {
       more.length ? `These files did not fit into this message, so ask me if you need them: ${more.map(safe).join(', ')}` : '',
       there.length ? `Already in this chat: ${there.map((f) => safe(f.name)).join(', ')}` : '',
       tail ? `The answer of ${by} broke off here:\n[start]\n${safe(tail).replace(/\[(?=(?:start|end)\])/gi, '[ ')}\n[end]` : '',
-      note ? `${step.only || saved ? `The last messages of my chat with ${by}` : `What ${by} said last`}, for reference:\n[start]\n${safe(note).replace(/\[(?=(?:start|end)\])/gi, '[ ')}\n[end]` : '',
+      note ? `${step.only || saved ? `The last messages of my chat with ${by}` : `What ${by} said last`}${prompt ? ', with the prompt' : ', for reference'}:\n[start]\n${safe(note).replace(/\[(?=(?:start|end)\])/gi, '[ ')}\n[end]` : '',
     ].filter(Boolean).join('\n');
   }
 

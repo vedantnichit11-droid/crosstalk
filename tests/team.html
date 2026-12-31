@@ -93,6 +93,11 @@ if (scene === 'limit-arrive') {
   banner('You’ve reached your limit. Try again in 2 hours.');
 }
 if (scene === 'limit-old') { say('user', 'build a shop'); say('assistant', 'Here it is.'); banner('You’ve hit your limit · resets in 2 hours'); }
+// Work from another chat with the same assistant. This one is still busy, and has a picture with the same source.
+if (scene === 'opened') { say('user', 'make a shop'); say('assistant', 'Working on it'); document.querySelector('[data-testid="stop-button"]').hidden = false;
+  work = { goal: 'x', steps: [{ site: 'chatgpt', task: '' }, { site: 'chatgpt', task: 'use this style', open: true, only: true, path: location.pathname, name: 'shop' }], at: 1, files: [{ name: 'style.css', text: 'a{}', by: 'chatgpt', from: 'chatgpt' }], note: 'Here is the style.', chats: {}, path: location.pathname, sent: false }; }
+if (scene === 'told') { say('user', 'make a shop'); say('assistant', 'Working on it'); const b = document.querySelector('[data-testid="stop-button"]'); b.hidden = false; b.addEventListener('click', () => { b.dataset.n = 1; });
+  work = { goal: 'stop', steps: [{ site: 'claude', task: '' }, { site: 'chatgpt', task: '', fresh: true, open: true, path: location.pathname }], at: 1, files: [], note: '', chats: {}, path: location.pathname, sent: false }; }
 const inChat = { test: (path) => !['arrive', 'filled', 'mixed', 'drop', 'redrawn', 'draft', 'draft-yours', 'limit-arrive', 'limit-fresh'].includes(scene) && !LATE && /team\.html/.test(path) };
 </script>
 <script src="../sites/buddy.js"></script>
@@ -199,6 +204,21 @@ else __acbBridge({ here: 'ChatGPT', others: { gemini: 'Gemini', claude: 'Claude'
     say('assistant', 'Here is the page of Sunny. [[next claude: yellow CSS]]');
     await until(() => text());
     r.goesOn = [text(), bubble.querySelector('input').value];
+  } else if (scene === 'told') {
+    await until(() => /ready\./.test(text()));
+    Object.assign(r, { box: composer.textContent, writing: !stop.hidden, clicked: Number(stop.dataset.n || 0), sent: sent.length, text: text(), kept: of('team-keep').at(-1)?.team ?? null });
+  } else if (scene === 'opened') {
+    await until(() => text());
+    await wait(5000);
+    r.waits = [text(), composer.textContent, document.querySelectorAll('.file-preview').length];
+    stop.hidden = true;
+    await until(() => /Attached/.test(text()));
+    r.there = [text(), composer.textContent, [...document.querySelectorAll('.file-preview')].map((c) => c.textContent)];
+    r.name = await new Promise((done) => heard.forEach((f) => f({ type: 'team-name' }, null, done)));
+    document.querySelector('[data-testid="send-button"]').click();
+    say('assistant', 'Done, the shop has the style.');
+    await wait(6000);
+    r.after = [text(), of('team-next').length, of('port').length, of('team-keep').at(-1)?.team ?? null];
   } else if (scene === 'open') {
     // The three suggestions are open the whole time. What he has to say is more important.
     const menu = () => bubble.host.isConnected && !!bubble.querySelector('.menu');

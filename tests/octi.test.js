@@ -17,6 +17,21 @@ test('his name at the start, also with typos', () => {
   for (const t of ['mr octi get my logo', 'mtr octi can you get me 3 random images', 'mrt octi hi', 'my octi get it', 'm octi hi', 'Mr. Octi, hello', 'MR OCTI SEND THIS', 'mt octi can you', 'mr otci get', 'octi find it', 'hey mr octi', 'ok so mr octi listen', 'mister octopus, help', 'mr rocky get my file', 'octopus, get my file']) assert.ok(called(t), t);
   for (const t of ['octopus facts for kids', 'octet rule explained', 'okta login setup', 'the otto engine', 'my octet rule notes', 'the octave of a note', 'octa-core phones', 'october plans', 'who is mr octi', 'write a story about mr octi', 'mr smith wrote to me', 'make a site', '']) assert.equal(called(t), null, t);
   assert.deepEqual(called('hey mr octi, go'), { from: 4, to: 11 });
+  // At the end
+  for (const t of ['get my logo from gemini mr octi', 'send this to claude, Mr. Octi!', 'find my notes, mr octi']) assert.ok(called(t)?.last, t);
+  for (const t of ['write a story about mr octi', 'gemini wrote a poem about mr octi', 'who is mr octi', 'draw mr octi', 'is claude better than mr octi']) assert.equal(called(t), null, t);
+  assert.deepEqual(get('get my logo from gemini mr octi').asks, [{ word: 'gemini', query: 'my logo' }]);
+});
+
+test('his name in the middle, if a job for him follows', () => {
+  const { without } = globalThis.__acbNames;
+  for (const [t, rest] of [
+    ['write prompt to make a realstic apple and mr octi give the prompt to gemini', 'write prompt to make a realstic apple and give the prompt to gemini'], // how a user asked for this
+    ['write a poem about bees, mr octi give it to claude', 'write a poem about bees, give it to claude'],
+    ['Write a poem. Then Mr. Octi, send it to Claude.', 'Write a poem. Then send it to Claude.'],
+    ['make a logo\nmr octi let gemini check it', 'make a logo\nlet gemini check it'],
+  ]) { assert.ok(called(t)?.middle, t); assert.equal(without(t), rest); }
+  for (const t of ['write a story about mr octi and give the story to gemini', 'draw an apple and mr octi, give it to gemini', 'draw an apple and mr octi', 'a story where the king and mr octi give cake to everyone', 'write a story about a cat and mr octi gives it to gemini']) assert.equal(called(t), null, t);
 });
 
 test('typos of his name: any wrong, missing, extra or swapped letter', () => {
@@ -39,7 +54,7 @@ test('what the model understands', () => {
   // The same sentences are used on the page in octi.html.
   const page = readFileSync(new URL('./octi.html', import.meta.url), 'utf8');
   const found = Function(`return {${page.match(/const FOUND = \{([^]*?)\n\};/)[1]}}`)();
-  assert.equal(Object.keys(found).length, 14);
+  assert.equal(Object.keys(found).length, 20);
   for (const [text, want] of Object.entries(found)) is(text, want);
   is('mr octi send this chat to chatgpt sorry i mean claude', { steps: [{ site: 'claude', task: '' }], now: true }, 'gemini');
   is('mr octi get the pdf from my claude chat about biology', { asks: [{ word: 'claude', query: 'the pdf biology' }] });
@@ -151,6 +166,38 @@ test('the page: he answers, asks if it is not clear, and passes on what is not f
   assert.equal(r.forAi, 3, 'these are for ChatGPT');
   assert.deepEqual(r.passed, [['mr octi write a poem about the sea'], '', ''], 'once');
   assert.deepEqual(r.broken, [2, 0, ''], 'without the model the AI gets the message');
+});
+
+test('the page: his name at the end, a photo that was not sent, switching him off, and an update', async () => {
+  const r = await page('daily');
+  assert.match(r.photo[0], /^The file in your message box was not sent yet/);
+  assert.deepEqual(r.photo.slice(1), [['Go to Claude without it', 'Close'], 0, 0]);
+  assert.deepEqual(r.goes, [[{ site: 'chatgpt', task: '' }, { site: 'claude', task: '', only: true }], 'write an essay about bees', '', 0]);
+  assert.match(r.off[0], /^You can put me away/);
+  assert.deepEqual(r.off.slice(1), ['', 0]);
+  assert.match(r.middle[0], /^ChatGPT starts\. When it is done, I’ll offer to hand over to Gemini/);
+  assert.match(r.middle[1], /^write prompt to make a realstic apple and give the prompt to gemini\s*\(Do only your own part now: write prompt to make a realstic apple\. After that comes Gemini/);
+  assert.doesNotMatch(r.middle[1], /octi/i);
+  assert.equal(r.middle[2], 0);
+  assert.match(r.updated[0], /^I was updated\. Refresh this page/);
+  assert.deepEqual(r.updated.slice(1), ['mr octi get my logo from gemini', 0], 'the message is still there');
+});
+
+test('the page: into a chat that is already open', async () => {
+  const r = await page('choose');
+  assert.match(r.none[0], /^I can’t see an open Claude chat\./);
+  assert.deepEqual(r.none.slice(1), [['Look again', 'A new Claude chat', 'Close'], 0]);
+  assert.match(r.one[0], /^I’ll write “a red apple” there\. Shall I take it to this Claude chat\?/);
+  assert.deepEqual(r.one[1], ['Bakery website', 'A new Claude chat', 'Close'], 'he says which one, also if there is only one');
+  assert.deepEqual(r.own, [true, 'a red apple', { site: 'claude', task: '', fresh: true, open: true, path: '/chat/ab-1', name: 'Bakery website' }, '', 0]);
+  assert.match(r.two[0], /^Which Claude chat should get it\?/);
+  assert.deepEqual(r.two.slice(1), [['Bakery website', 'Chat without a name', 'A new Claude chat', 'Close'], 1], 'nothing goes before you choose');
+  assert.deepEqual(r.goes, { site: 'claude', task: '', open: true, only: true, path: '/chat/ab-2', name: '' });
+  assert.deepEqual(r.tell, ['I’ll write “stop” there. Which chat should get it?', 'Shop (ChatGPT) · writing now', 3]);
+  assert.deepEqual(r.told, ['stop', { site: 'chatgpt', task: '', fresh: true, open: true, path: '/c/ab-3', name: 'Shop' }, 0]);
+  assert.deepEqual(r.guess, ['stop', ['Choose the chat', 'Send it to ChatGPT', 'Close'], 0]);
+  assert.deepEqual(r.changed, ['stop and use blue', 0]);
+  assert.deepEqual(r.fresh, [{ site: 'claude', task: '', open: false, only: true }, 0]);
 });
 
 test('the page: without his name he asks first, and stops asking after three times no', async () => {
