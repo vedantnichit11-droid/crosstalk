@@ -28,7 +28,8 @@ const site = { search, recent: () => newest.filter((c) => c.used <= until).slice
 let connect;
 globalThis.chrome = {
   storage: { local: { get: async () => ({}) }, session: { get: async () => ({}), set: async () => {} } },
-  runtime: { onInstalled: { addListener() {} }, onConnect: { addListener: (f) => { connect = f; } }, onMessage: { addListener() {} } },
+  permissions: { contains: async () => false, onAdded: { addListener() {} }, onRemoved: { addListener() {} } },
+  runtime: { onStartup: { addListener() {} }, onInstalled: { addListener() {} }, onConnect: { addListener: (f) => { connect = f; } }, onMessage: { addListener() {} } },
   tabs: { query: async () => [{ id: 1, status: 'complete' }], get: async () => ({ id: 1, status: 'complete', url: 'https://gemini.google.com/app' }), create: async () => ({ id: 1 }), remove: async () => {} },
   scripting: { executeScript: async ({ args }) => [{ result: args && { ok: true, value: site[args[1]](...args[2]) } }] },
 };

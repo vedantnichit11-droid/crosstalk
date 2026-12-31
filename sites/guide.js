@@ -2,8 +2,8 @@
 // time what works. bridge.js gives him his speech bubble. The popup shows the same list.
 globalThis.__acbGuide ??= (() => {
   const ORDER = ['chatgpt', 'gemini', 'claude'];
-  const NAME = { chatgpt: 'ChatGPT', gemini: 'Gemini', claude: 'Claude' };
-  const HOME = { chatgpt: 'https://chatgpt.com/', gemini: 'https://gemini.google.com/app', claude: 'https://claude.ai/new' };
+  const NAME = { chatgpt: 'ChatGPT', gemini: 'Gemini', claude: 'Claude', copilot: 'Copilot' }; // Copilot needs no setup text: it only knows messages with his name
+  const HOME = { chatgpt: 'https://chatgpt.com/', gemini: 'https://gemini.google.com/app', claude: 'https://claude.ai/new', copilot: 'https://copilot.com/home' };
   const VERSION = { chatgpt: 3, gemini: 1, claude: 3 }; // make these higher when the texts below change. Then he asks everyone to replace the old one.
 
   // What each assistant has to know. Every example in here is tested.
@@ -155,7 +155,7 @@ The extension passes your work on. If my message says that it is your turn, do t
       const know = make('details');
       know.append(make('summary', 'Good to know'),
         make('p', 'I am unofficial and use your own logins, on your own computer. Using tools like me may be against the rules of these apps, and they could limit your account.'),
-        make('p', 'What you send from one app to another goes to the company behind it: OpenAI, Google or Anthropic. My maker sees nothing.'));
+        make('p', 'What you send from one app to another goes to the company behind it: OpenAI, Google, Anthropic or Microsoft. My maker sees nothing.'));
       return know;
     };
     /** Not logged in: says so and waits. True once you are. */
@@ -324,15 +324,17 @@ The extension passes your work on. If my message says that it is your turn, do t
       panel(`Let me check ${here}…`);
       feel('search', [me]);
       const out = loggedOut();
-      const [all, chats] = await Promise.all([states(), out ? { error: 'log in first' } : ui.ask({ type: 'health', site: me })]);
+      const taught = !!TEXT[me];
+      const [all, chats] = await Promise.all([states(), out ? { error: 'log in first' } : taught ? ui.ask({ type: 'health', site: me }) : null]);
       const box = !!ui.messageBox();
       const state = needs(all[me], me) && all[me]?.state !== 'failed' && all[me] ? 'old' : all[me]?.state;
       const extra = !state || state === 'skipped'; // not set up, which is fine
       const rows = [
         [!out, out ? 'You are not logged in' : 'You are logged in'],
         [box, box ? 'I can see the message box' : 'I can’t find the message box'],
-        [!!chats?.ok, chats?.ok ? `I can read your ${here} chats` : `I can’t read your ${here} chats: ${chats?.error || 'the extension was updated. Refresh this page.'}`],
-        [state === 'works' ? true : state === 'saved' ? null : extra ? 'extra' : false, state === 'works' ? `${here} knows how to ask me` : extra ? 'Start your message with “Mr Octi”. I can also learn to help when you forget it.' : state === 'saved' ? `${here} should know me, but we have not tested it`
+        ...(taught ? [] : [['extra', `I can’t search your old ${here} chats yet. I can take this chat to another AI.`]]),
+        ...(taught ? [[!!chats?.ok, chats?.ok ? `I can read your ${here} chats` : `I can’t read your ${here} chats: ${chats?.error || 'the extension was updated. Refresh this page.'}`]] : []),
+        [state === 'works' ? true : state === 'saved' ? null : extra ? 'extra' : false, state === 'works' ? `${here} knows how to ask me` : !taught ? 'Start your message with “Mr Octi”.' : extra ? 'Start your message with “Mr Octi”. I can also learn to help when you forget it.' : state === 'saved' ? `${here} should know me, but we have not tested it`
           : state === 'old' ? `${here} still has my old instructions` : `${here} does not know me yet`],
         ...(ui.limit?.() ? [[false, ui.limit()]] : []),
       ];
@@ -340,7 +342,7 @@ The extension passes your work on. If my message says that it is your turn, do t
       const others = ORDER.filter((s) => s !== me).map((s) => `${NAME[s]}: ${say(all[s])}`).join('. ');
       panel(good ? `${here} is working.` : rows.some(([ok]) => ok === false) ? `${here} needs some help:` : `${here} looks good, but let’s test it:`,
         ...rows.map(([ok, t]) => { const p = make('p', `${ok === 'extra' ? '–' : ok ? '✓' : ok === null ? '?' : '✗'} ${t}`); p.className = 'check'; return p; }), ...(extra ? [] : [make('p', `${others}.`)]),
-        ...(state === 'works' || state === 'saved' ? [button('Test it', () => test(), true), ...nextButton(all, good)] : [button(extra ? 'Also help without my name' : `Set up ${here}`, setUp, !extra)]), ...(ui.finish?.() || []), close());
+        ...(state === 'works' || state === 'saved' ? [button('Test it', () => test(), true), ...nextButton(all, good)] : !taught ? [] : [button(extra ? 'Also help without my name' : `Set up ${here}`, setUp, !extra)]), ...(ui.finish?.() || []), close());
       feel(good ? 'happy' : 'puzzled');
     }
 
@@ -374,7 +376,7 @@ The extension passes your work on. If my message says that it is your turn, do t
       works() { if (mine?.state !== 'works') mark(me, { state: 'works', v: mine?.v ?? 1 }).then(refresh).catch(() => {}); },
       /** For when it did not ask, though you wanted something from another app. */
       state: () => mine?.state || 'new', // for the report
-      help: () => (mine?.state === 'works' ? [] : [button(`Set up ${here}`, setUp)]),
+      help: () => (mine?.state === 'works' || !TEXT[me] ? [] : [button(`Set up ${here}`, setUp)]),
     };
   }
 

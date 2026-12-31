@@ -23,7 +23,8 @@ let geminiRecent = () => [];
 const session = {};
 globalThis.chrome = {
   storage: { local: { get: async () => ({}) }, session: { get: async () => ({ ...session }), set: async (o) => { Object.assign(session, o); } } },
-  runtime: { onInstalled: { addListener() {} }, onConnect: { addListener: (f) => { connect = f; } }, onMessage: { addListener() {} } },
+  permissions: { contains: async () => false, onAdded: { addListener() {} }, onRemoved: { addListener() {} } },
+  runtime: { onStartup: { addListener() {} }, onInstalled: { addListener() {} }, onConnect: { addListener: (f) => { connect = f; } }, onMessage: { addListener() {} } },
   tabs: {
     create: async () => { tabs.set(nextId, 'about:blank'); mostTabs = Math.max(mostTabs, tabs.size); return { id: nextId++ }; },
     update: async (id, { url }) => {

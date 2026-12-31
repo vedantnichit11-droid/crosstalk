@@ -191,7 +191,8 @@ let sites;
 globalThis.chrome = {
   storage: { local: { get: async () => ({ account: '1' }) }, session: {
     get: async (k) => structuredClone(k === null ? kept : typeof k === 'string' && k in kept ? { [k]: kept[k] } : {}), set: async (o) => { Object.assign(kept, structuredClone(o)); }, remove: async (k) => { [k].flat().forEach((x) => delete kept[x]); } } },
-  runtime: { onInstalled: on(), onConnect: on(), onMessage: on(listeners) },
+  permissions: { contains: async () => false, onAdded: on(), onRemoved: on() },
+  runtime: { onStartup: on(), onInstalled: on(), onConnect: on(), onMessage: on(listeners) },
   windows: { update: async (id) => { did.push(`window ${id}`); } },
   tabs: { query: async ({ url }) => tabs.filter((t) => t.url.startsWith([url].flat()[0].replace('*', ''))), get: async (id) => tabs.find((t) => t.id === id), remove: async () => {},
     update: async (id) => { did.push(`show ${id}`); }, reload: async (id) => { did.push(`reload ${id}`); },

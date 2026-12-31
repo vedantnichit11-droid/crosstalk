@@ -2,7 +2,7 @@
 // reads it (lib/understand.js), and he does the job. What is meant for the AI goes into the message box, and you press Enter.
 // If there is nothing for him to do, or anything goes wrong, the AI gets the message as usual.
 globalThis.__acbOcti = {
-  start({ me, here, sites, isSend, messageBox, typedIn, clear, fillIn, pressSend, userKey, answered, sleep, panel, button, close, make, hide, feel, ask,
+  start({ me, here, sites, look: canSearch = sites, nameOf, isSend, messageBox, typedIn, clear, fillIn, pressSend, userKey, answered, sleep, panel, button, close, make, hide, feel, ask,
     search, keywords, wordsInput, giveNow, giveTask, withoutBackup, backUp, tour }) {
     const { sites: namesIn, called, without } = globalThis.__acbNames;
     const GREETING = /^(?:(?:hi+|hello|hey|yo|sup|there|thanks?|thank you|help(?: me)?|are you (?:there|working|ok(?:ay)?|ready)|what can you do|what do you do|how does this work|how (?:do i|to) use (?:you|this|it)|show me how|who are you|how are you|search|find|get|send|open|good (?:morning|afternoon|evening|night)|bye)\b[\s!?.,]*)+$/i;
@@ -23,16 +23,22 @@ globalThis.__acbOcti = {
 
     // A photo or file that waits in the message box is not part of this chat yet.
     const FILE = '[data-testid="file-thumbnail"], uploader-file-preview, img[src^="blob:"], button[aria-label*="remove" i], button[aria-label*="delete" i]';
+    /** Copilot has no form around its message box, so take the part that also has the button for files. */
+    function withPlus(box) {
+      let el = box;
+      for (let i = 0; el && i < 8 && !el.querySelector('button[aria-label="Add attachments"]'); i++) el = el.parentElement;
+      return el?.querySelector('button[aria-label="Add attachments"]') ? el : null;
+    }
     function waiting() {
       const box = messageBox();
-      const around = box?.closest('form, fieldset, input-area-v2') || box?.parentElement?.parentElement;
+      const around = box?.closest('form, fieldset, input-area-v2') || withPlus(box) || box?.parentElement?.parentElement;
       return !!around && around !== document.body && [...around.querySelectorAll(FILE)].some((el) => el.getClientRects().length);
     }
     let leaveIt = ''; // you said that it should stay behind
 
     const list = (names) => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
     /** What is in the message box, with its lines. */
-    const written = () => { const box = messageBox(); return ((box && (box.value ?? box.innerText)) || '').replace(/\n\s*\n+/g, '\n\n').trim(); };
+    const written = () => { const box = messageBox(); return ((box && (box.value ?? box.innerText)) || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/\n\s*\n+/g, '\n\n').trim(); };
 
     // On the window, so that this runs before anything on the page.
     function look(e) {
@@ -73,6 +79,12 @@ globalThis.__acbOcti = {
       if (!found && !globalThis.chrome?.runtime?.id) { panel('I was updated. Refresh this page, then ask me again. Copy your message first, so that it doesn’t get lost.', close()); feel('dizzy'); return; }
       if (!found) { passOn(text); return; }
       const { asks, anywhere, steps, now, mine, backup } = found;
+      if (asks.some((a) => !canSearch[a.word] && (a.word !== me || me === 'copilot'))) { // its chats cannot be searched yet
+        panel(me === 'copilot' ? 'I can’t search your old Copilot chats yet. Open the chat yourself, then ask me there to send it on.'
+          : `I can’t search your Copilot chats yet. Open the chat in Copilot and tell me there: “Mr Octi, send this to ${here}”.`, button(`Send it to ${here}`, () => passOn(text)), close());
+        feel('puzzled');
+        return;
+      }
       const next = { goal: words, mine, steps, key: userKey(), at: Date.now() };
 
       if (backup.length) backUp(backup);
@@ -94,10 +106,11 @@ globalThis.__acbOcti = {
         giveNow(steps, words);
         return;
       }
+      if (now && steps.length === 1 && steps[0].text) { await clear(text); giveTask(steps[0]); return; } // a new chat gets these words
       // Is there something to do here first? "Make a shop site and let Claude do the CSS"
       const first = !now && (mine || CREATE.test(steps.reduce((t, s) => t.replace(s.task || ' ', ' '), words)));
       if (steps.length && !first && waiting() && leaveIt !== text) {
-        const to = sites[steps[0].site];
+        const to = nameOf(steps[0]);
         panel(`The file in your message box was not sent yet, so I can’t take it along. Add it in ${to} yourself, or send it here first and then ask me.`,
           button(`Go to ${to} without it`, () => { leaveIt = text; hide(); read(text).catch(() => { reading = false; }); }, true), close());
         feel('puzzled');
@@ -106,12 +119,17 @@ globalThis.__acbOcti = {
       if (steps.length && !first && answered()) { await clear(text); giveNow(steps, words); return; }
       if (steps.length === 1 && !first) { // an empty chat
         if (steps[0].task) { await clear(text); giveTask(steps[0]); return; }
-        panel(`This chat is still empty, so there is nothing to hand to ${sites[steps[0].site]} yet.`, button(`Send it to ${here}`, () => passOn(text)), close());
+        panel(`This chat is still empty, so there is nothing to hand to ${nameOf(steps[0])} yet.`, button(`Send it to ${here}`, () => passOn(text)), close());
         feel('puzzled');
         return;
       }
       if (steps.length) {
-        const after = list([...new Set(steps.map((s) => (s.last ? `${here} again` : sites[s.site])))]);
+        const after = list([...new Set(steps.map((s) => (s.last ? `${here} again` : nameOf(s))))]);
+        if (steps.length === 1 && steps[0].new && mine) { // "make a prompt about bees and start working on it in a new chat"
+          const only = /\bprompts?\b/i.test(mine) ? 'Give me only the finished prompt, in one code block. Do not carry it out: that happens in another chat.' : 'Do only this here. I go on with it in another chat.';
+          await fillOwn(text, `${mine}\n\n(${only})`, { ...next, results: false }, `${here} makes it first. When it is done, I’ll offer to take it to ${after}. Press Enter.`);
+          return;
+        }
         const own = `${withoutBackup(words)}\n\n(Do only your own part now${mine ? `: ${mine}` : ''}. After that comes ${after}, so leave the other parts out.)`;
         await fillOwn(text, own, { ...next, results: false }, `${here} starts. When it is done, I’ll offer to hand over to ${after}. Press Enter.`);
         return;
@@ -159,18 +177,18 @@ globalThis.__acbOcti = {
       if (DONT.test(words)) { clear(text); panel('Okay, I won’t. I only do something when you ask me to.', close()); feel('happy'); return; }
       panel('I’m not sure what you mean. Should I…', ...others.flatMap((site) => [
         ...(answered() ? [button(`Hand this chat to ${sites[site]}`, async () => { await clear(text); giveNow([{ site, task: '' }], words); })] : []),
-        button(`Search ${sites[site]}`, () => search([{ word: site, query: keywords(words) || 'latest' }], words, text))]),
+        ...(canSearch[site] ? [button(`Search ${sites[site]}`, () => search([{ word: site, query: keywords(words) || 'latest' }], words, text))] : [])]),
       button(`Send it to ${here}`, () => passOn(text)), close());
       feel('puzzled', others);
     }
 
     /** It may be in your chats with the others, but you did not say with which one. */
     function offerLook(text, words, query = '', start = (list) => search(list, words, text)) {
-      const go = () => { if (input.value.trim()) start(Object.keys(sites).map((word) => ({ word, query: input.value.trim() }))); };
+      const go = () => { if (input.value.trim()) start(Object.keys(canSearch).map((word) => ({ word, query: input.value.trim() }))); };
       const input = wordsInput(query || keywords(words.replace(LOOK, ' ').replace(/\b(?:where|who|when|what|which|how|why|does|has|whats|wheres|whos|our|ours|we|us|mine)\b/gi, ' ')) || words, go);
-      const both = list(Object.values(sites));
+      const both = list(Object.values(canSearch));
       panel(`Should I look in your ${both} chats? I will look for:`, input, button(`Search ${both}`, go, true), button(`Send it to ${here}`, () => passOn(text)), close());
-      feel('idea', Object.keys(sites));
+      feel('idea', Object.keys(canSearch));
     }
 
     // ---- Without his name ----

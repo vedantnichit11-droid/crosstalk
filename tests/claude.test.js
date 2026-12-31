@@ -136,7 +136,8 @@ let sites;
 const homes = { 1: 'https://claude.ai/', 2: 'https://chatgpt.com/', 3: 'https://gemini.google.com/' };
 globalThis.chrome = {
   storage: { local: { get: async () => ({}) }, session: { get: async () => ({}), set: async () => {} } },
-  runtime: { onInstalled: on('installed'), onConnect: on('connect'), onMessage: on('message') },
+  permissions: { contains: async () => false, onAdded: { addListener() {} }, onRemoved: { addListener() {} } },
+  runtime: { onStartup: { addListener() {} }, onInstalled: on('installed'), onConnect: on('connect'), onMessage: on('message') },
   tabs: { query: async ({ url }) => [{ id: Number(Object.keys(homes).find((k) => url.startsWith(homes[k]))), status: 'complete' }], get: async (id) => ({ id, status: 'complete', url: homes[id] }), remove: async () => {} },
   scripting: { executeScript: async ({ args }) => {
     if (!args) return [{}];

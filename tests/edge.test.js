@@ -17,7 +17,8 @@ let calls = [];
 let home;
 globalThis.chrome = {
   storage: { local: { get: async () => ({ accounts: { 1: { name: 'Asha', email: 'asha@example.com' } } }) }, session: { get: async () => ({}), set: async () => {} } },
-  runtime: { onInstalled: on('installed'), onConnect: on('connect'), onMessage: { addListener: (f) => { (listeners.messages ??= []).push(f); } } },
+  permissions: { contains: async () => false, onAdded: { addListener() {} }, onRemoved: { addListener() {} } },
+  runtime: { onStartup: { addListener() {} }, onInstalled: on('installed'), onConnect: on('connect'), onMessage: { addListener: (f) => { (listeners.messages ??= []).push(f); } } },
   tabs: {
     query: async ({ url }) => { home = [url].flat()[0].replace('*', ''); return [{ id: 1, status: 'complete' }]; },
     get: async () => ({ id: 1, status: 'complete', url: home }),

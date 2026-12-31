@@ -2,6 +2,7 @@
 globalThis.__acbBridge({
   here: 'Claude',
   others: { chatgpt: 'ChatGPT', gemini: 'Gemini' },
+  hands: { copilot: 'Copilot' },
   inChat: /\/chat\/[0-9a-f-]+/i,
   SEL: {
     reply: '.font-claude-response, .font-claude-message, [data-testid="assistant-message"]',

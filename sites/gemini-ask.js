@@ -19,6 +19,7 @@
 globalThis.__acbBridge({
   here: 'Gemini',
   others: { chatgpt: 'ChatGPT', claude: 'Claude' },
+  hands: { copilot: 'Copilot' },
   inChat: /\/app\/[0-9a-f]+/i,
   SEL: {
     // The old page, then the new one that Google is giving to more and more people.

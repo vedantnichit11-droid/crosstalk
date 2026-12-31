@@ -21,6 +21,7 @@ Crosstalk is a free browser extension. Start a message with **Mr Octi**, the lit
 - **Search across apps.** Find a chat by its topic, by date, or just "my latest Gemini chat".
 - **Files too.** Bring along pictures, PDFs, ZIPs and code that was written in a chat.
 - **Teamwork.** Say who does what, and each AI passes its work on to the next.
+- **Copilot too, if you want.** Switch on Microsoft Copilot in the extension's menu. Mr Octi can hand work to it and from it, but he can't search old Copilot chats yet.
 - **Limit used up?** Another AI finishes the work, with your request and files filled in.
 - **You stay in control.** You see what will be sent, and nothing goes out until you say so.
 - **Plain English.** A tiny language model (0.3 MB) inside the extension reads your message, typos included.
@@ -49,6 +50,7 @@ ChatGPT opens, and Mr Octi shows you around in four short steps. Just be logged 
 | `Mr Octi, send this chat to Claude` | Claude opens with your last messages and files |
 | `Mr Octi, send this to my current Claude chat` | He shows your open Claude chats, and it goes into the one you pick |
 | `Mr Octi, tell my working chat to use blue` | He writes “use blue” in the open chat you pick |
+| `Mr Octi, make a prompt about a bakery site and start working on it in a new chat` | The prompt is written here, and a new chat carries it out. Name an app or say “new window” if you like |
 | `Mr Octi, make a bakery website. You do the HTML, Claude the CSS.` | Each AI does its part, one after the other |
 | `Mr Octi, if you hit the limit, go on with Gemini` | He offers Gemini when your messages are used up |
 
@@ -59,13 +61,13 @@ Something not working? See [Help](docs/HELP.md).
 ## Privacy
 
 - Crosstalk has no server. It uses the same requests as the websites, with your own login. Login tokens are never saved.
-- What you send to another AI goes to the company behind it: OpenAI, Google or Anthropic.
+- What you send to another AI goes to the company behind it: OpenAI, Google, Anthropic or Microsoft.
 - Your chats aren't saved. A log of your last 100 questions, with the names of the chats and files it found, stays in your browser. You can read it, empty it or turn it off under **Options → Show log**.
 - Your settings, the names and emails of your Google accounts, and when a used up limit is over also stay in your browser.
 
 ## Update
 
-Download the ZIP again and copy the new files into your **old folder**, over the old ones. From another folder, your settings start from zero. Then click **↻** on the extensions page and refresh your ChatGPT, Gemini and Claude tabs.
+Download the ZIP again and copy the new files into your **old folder**, over the old ones. From another folder, your settings start from zero. Then click **↻** on the extensions page and refresh your AI tabs.
 
 ## Development
 
@@ -73,7 +75,7 @@ Plain JavaScript with no dependencies and no build step. `npm test` runs the tes
 
 | Folder or file | Contents |
 |---|---|
-| `sites/` | Everything that runs on the three websites. Look here first if one of them changes. |
+| `sites/` | Everything that runs on the websites. Look here first if one of them changes. |
 | `lib/` | Searching, choosing the right chats and files, handing work over, and the language model |
 | `background.js` | Runs the searches |
 | `tests/` | Tests with made-up chats and pages |
@@ -85,6 +87,6 @@ Please don't raise the request limits or add ways around the websites' checks.
 - [gemini-exporter](https://github.com/OTLFrostA/gemini-exporter), [ai-chat-exporter](https://github.com/nikolaylosev/ai-chat-exporter), [parlai](https://github.com/kendreaditya/parlai) and [claude-graft](https://github.com/aaditya-v-more/claude-graft), for working out how the websites load chats.
 - Anton and Space Mono, under the SIL Open Font License. The license texts are in [`fonts`](fonts).
 
-ChatGPT, Gemini and Claude are trademarks of their owners, who have no connection to this project.
+ChatGPT, Gemini, Claude and Copilot are trademarks of their owners, who have no connection to this project.
 
 [MIT license](LICENSE) © 2026 vedantnichit11-droid

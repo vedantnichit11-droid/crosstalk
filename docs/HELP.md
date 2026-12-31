@@ -31,6 +31,16 @@ First refresh the page and try again. Still stuck? Click Mr Octi and choose **Is
 | He does not list your chat | Only chats that are open in a tab of this browser are listed, up to six. Open it, then click **Look again**. |
 | He takes the wrong part | He takes the last answer and the files. Say `send this whole chat to my current Claude chat` for the last messages, or write your own text after a colon. |
 
+## Microsoft Copilot
+
+Copilot is an extra. Click the extension's icon and choose **Switch on Copilot**. Your browser asks you to allow copilot.com.
+
+| Problem | Fix |
+|---|---|
+| He is not on the Copilot page | Switch it on, then refresh the page. It works on copilot.com with a personal account, not in GitHub Copilot. |
+| He can't find an old Copilot chat | He can't search Copilot yet. Open the chat yourself and tell him there: `Mr Octi, send this to Claude`. |
+| Pictures or files from Copilot are missing | He takes the text and the code of a Copilot chat along. Save pictures and other files yourself. |
+
 ## Installing
 
 | Problem | Fix |

@@ -59,6 +59,8 @@ summary { padding: 10px 12px; background: var(--ink); color: var(--sand); font-w
 #howTag { margin: 22px 0 6px; }
 #how, .body > p:first-child { margin: 0 0 12px; }
 details + details { margin-top: 14px; }
+#copilot .tag { margin: 22px 0 6px; }
+#copilotText { margin: 0 0 12px; }
 #apps { margin: 0; padding: 0; border: 2px solid var(--ink); list-style: none; }
 #apps li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-bottom: 2px solid var(--ink); font-weight: 700; }
 #apps li:last-child { border-bottom: 0; }

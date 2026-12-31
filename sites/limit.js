@@ -1,8 +1,8 @@
 // When an assistant stops because your limit there is used up: notices it, reads when it is back, and which assistant you want to go on.
 // It only reads what the page says. It never gets around a limit: you go on in another app, with your own account there.
 globalThis.__acbLimit ??= (() => {
-  const APP = 'chat ?gpt|gpt|gemini|claude';
-  const siteOf = (word) => ({ g: /^gem/i.test(word) ? 'gemini' : 'chatgpt', c: /^cl/i.test(word) ? 'claude' : 'chatgpt' }[word[0].toLowerCase()]);
+  const APP = 'chat ?gpt|gpt|gemini|claude|copilot';
+  const siteOf = (word) => ({ g: /^gem/i.test(word) ? 'gemini' : 'chatgpt', c: /^cl/i.test(word) ? 'claude' : /^co/i.test(word) ? 'copilot' : 'chatgpt' }[word[0].toLowerCase()]);
 
   // ---- What the page says ----
   // You can still go on: a warning, a smaller model, or an answer that only needs a click on Continue.

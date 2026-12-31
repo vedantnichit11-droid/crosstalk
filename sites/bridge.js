@@ -1,11 +1,13 @@
-// Shared by chatgpt.com, gemini.google.com and claude.ai. When the assistant replies with a search command,
+// Shared by chatgpt.com, gemini.google.com, claude.ai and copilot.com. When the assistant replies with a search command,
 // this runs the search in the other assistant and hands the results back as the next message.
 // others: the assistants that can be searched from here, such as { gemini: 'Gemini' } for [[gemini: ...]].
-globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
+// hands: the ones that can only be given work. turns: reads the messages of this chat from the page, if nothing else can.
+globalThis.__acbBridge = ({ here, others: sites, hands = {}, turns, inChat, SEL }) => {
+  const helpers = { ...sites, ...hands };
   const COMMAND = new RegExp(`\\[\\[\\s*(${Object.keys(sites).join('|')})\\s*[:：]\\s*([^\\]\\n]{1,200}?)\\s*\\]\\]`, 'i');
   const COMMANDS = new RegExp(COMMAND.source, 'gi');
   const ENDING = new RegExp(`(?:${COMMAND.source}\\s*)+$`, 'i');
-  const HEADER = /Results from my (Gemini|ChatGPT|Claude)( and (Gemini|ChatGPT|Claude))? chats for/;
+  const HEADER = /Results from my (Gemini|ChatGPT|Claude)( and (Gemini|ChatGPT|Claude))* chats for/;
   const SETUP = /I have a browser extension that can search my (Gemini|ChatGPT|Claude)/; // start of the setup texts in guide.js
   const PLACEHOLDER = /^(key words|(\d to \d )?search words)$/i; // copied from the setup text, not a real search
   const EXAMPLE = /\b(examples?|e\.g|for instance|such as|like this|syntax|format|you (can|could|would|might)|if you)\b/i; // explaining the search code, not using it
@@ -28,7 +30,8 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
   }
   /** Is the page ready to be written in? Gemini's new page shows its box before it works, and ChatGPT shows another one first. */
   const boxReady = () => { const box = messageBox(); return !!box && !box.matches(`[data-test-id="prompt-input"]:not([data-lexical-editor])${SEL.early ? `, ${SEL.early}` : ''}`); };
-  const typedIn = (box) => (box ? box.value ?? box.textContent : '').trim();
+  const bare = (s) => s.replace(/[\u200b-\u200d\u2060\ufeff]/g, ''); // Copilot adds characters that nobody sees
+  const typedIn = (box) => bare(box ? box.value ?? box.textContent : '').trim();
   /**
    * A message this extension wrote earlier and you did not send. ChatGPT keeps what is in the box and puts it into the next new chat,
    * without its files, so an old handover would be sent instead of the new one.
@@ -619,7 +622,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
 
   /** Types into the message box. Editors may restyle the text, so compare letters only and allow small differences. */
   async function fillIn(composer, text) {
-    const letters = (s) => s.replace(/\s+/g, '');
+    const letters = (s) => bare(s).replace(/\s+/g, '');
     const inside = () => letters(composer.value ?? composer.textContent);
     const filled = async (tries) => {
       for (let i = 0; i < tries; i++) {
@@ -645,13 +648,19 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
   /** Empties the message box, if it still has this text. */
   async function clear(text) {
     const composer = messageBox();
-    const letters = (s) => s.replace(/\s+/g, '');
+    const letters = (s) => bare(s).replace(/\s+/g, '');
     if (!composer || letters(typedIn(composer)) !== letters(text)) return false;
     composer.focus();
     if (composer.select) composer.select(); else getSelection().selectAllChildren(composer);
     await sleep(100); // Gemini notices the cursor a moment later
     document.execCommand('delete');
-    for (let i = 0; i < 10 && typedIn(composer); i++) await sleep(100);
+    for (let i = 0; i < 10 && typedIn(composer); i++) {
+      await sleep(100);
+      if (i !== 3 || composer.select || !typedIn(composer)) continue;
+      getSelection().selectAllChildren(composer); // Copilot does not react to the usual way
+      await sleep(100);
+      composer.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+    }
     return !typedIn(composer);
   }
 
@@ -1115,6 +1124,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
   }
   const onTeamChat = (key) => (team.path ? pathNow() === team.path : pathNow() === team.start || key === team.user);
 
+  const nameOf = (step) => (step.new ? `a new ${Team.NAME[step.site]} chat` : Team.NAME[step.site]);
   /** auto: you did not ask for this. */
   function offerNext(auto = false) {
     const reply = answer();
@@ -1139,7 +1149,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
       feel('happy');
       return;
     }
-    const name = Team.NAME[next.site];
+    const name = nameOf(next);
     const spare = gone[next.site] && Object.keys(sites).find((s) => s !== next.site && !gone[s]); // that one is used up
     const go = () => {
       if (task) next.task = task.value.trim();
@@ -1148,7 +1158,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     };
     const task = next.last ? null : wordsInput(next.task, go);
     if (task) {
-      task.placeholder = only ? 'go on with this work' : 'the next useful part';
+      task.placeholder = only ? 'go on with this work' : next.new ? 'work with what was made here' : 'the next useful part';
       task.maxLength = 300;
       task.setAttribute('aria-label', `What ${name} should do`);
     }
@@ -1186,11 +1196,11 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
   async function handOver(plain, job = team, pass = false) {
     const next = job.steps[job.at + 1];
     if (next.open && !next.path) { await chooseChat(plain, job, pass); return; }
-    const name = Team.NAME[next.site];
+    const name = nameOf(next);
     const text = answer()?.textContent.trim() || '';
     panel(pass ? `Opening ${name}…` : `Collecting what ${here} made…`);
     feel('carry', [next.site]);
-    const r = await ask({ type: 'team-next', team: job, from: me, path: pathNow(), plain: plain ? text : undefined, ...(pass ? { pass } : {}) });
+    const r = await ask({ type: 'team-next', team: job, from: me, path: pathNow(), plain: plain ? text : undefined, ...(pass ? { pass } : {}), ...(turns && !plain && !pass ? { turns: await turns() } : {}) });
     if (r?.ok) {
       later = userKey();
       handed = { team: job, key: later, path: pathNow(), pass };
@@ -1198,6 +1208,11 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
       team = null;
       hide();
       feel('happy');
+      return;
+    }
+    if (r?.turnOn) {
+      panel(r.error, button('Switch on Copilot', () => ask({ type: 'copilot-on' }), true), button('Try again', () => handOver(plain, job, pass)), close());
+      feel('puzzled');
       return;
     }
     panel(r?.error || 'The extension was updated. Refresh this page and try again.', button('Try again', () => handOver(false, job, pass), true),
@@ -1284,8 +1299,8 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
   /** Who goes on? limit: what the page says, or nothing if you asked for it yourself. arrived: work that just came here. */
   async function offerFinish(limit = Limit.look(SEL), arrived = false) {
     const [set] = await Promise.all([globalThis.__acbGuide?.states().catch(() => ({})) ?? {}, limitsNow()]);
-    const others = Object.keys(sites);
-    const wanted = (atWork() && team.backup?.length ? team.backup : wishes()).filter((s) => others.includes(s));
+    const wanted = (atWork() && team.backup?.length ? team.backup : wishes()).filter((s) => helpers[s]);
+    const others = Object.keys(helpers).filter((s) => sites[s] || wanted.includes(s));
     const able = others.filter((s) => !gone[s] && !(limit?.what === 'pictures' && s === 'claude')); // Claude does not make photos
     const used = able.filter((s) => set[s]?.state !== 'skipped' || wanted.includes(s)); // without the ones you said you don't use
     const free = used.length ? used : able;
@@ -1293,20 +1308,20 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     const out = others.filter((s) => gone[s]).sort((a, b) => gone[a].until - gone[b].until);
     const go = (site, label, primary) => button(label, () => { const { job, pass } = workFor(site, limit?.what || 'other'); handOver(false, job, pass); }, primary);
     const why = limit ? limitText(limit) : 'Another AI can go on from here.';
-    const usedUp = out.map((s) => `${sites[s]} is used up too${Limit.until(gone[s])}`).join(', and ');
+    const usedUp = out.map((s) => `${helpers[s]} is used up too${Limit.until(gone[s])}`).join(', and ');
     const no = button('Not now', () => { later = userKey(); hide(); });
     const anyway = arrived ? [button('Fill it in here anyway', () => fillWork())] : [];
     if (!free.length) {
       panel(`${why} ${usedUp ? `${usedUp}.` : ''}`, make('p', `Your work stays in this chat. When one of them is back, click me and choose “Let another AI finish this”.`),
-        ...out.map((s) => go(s, `Try ${sites[s]} anyway`)), ...anyway, no);
+        ...out.map((s) => go(s, `Try ${helpers[s]} anyway`)), ...anyway, no);
       feel('dizzy');
     } else {
       const names = first ? [first] : free;
-      const ask = first ? `You wanted ${sites[first]} to go on${wanted[0] !== first && gone[wanted[0]] ? ` next, because ${sites[wanted[0]]} is used up too` : ''}.`
-        : names.length > 1 ? 'Which AI should finish it?' : usedUp ? `${usedUp}, so that leaves ${sites[names[0]]}.` : '';
+      const ask = first ? `You wanted ${helpers[first]} to go on${wanted[0] !== first && gone[wanted[0]] ? ` next, because ${helpers[wanted[0]]} is used up too` : ''}.`
+        : names.length > 1 ? 'Which AI should finish it?' : usedUp ? `${usedUp}, so that leaves ${helpers[names[0]]}.` : '';
       const next = !arrived && atWork() && team.sent && answer() && team.steps[team.at + 1];
       panel(`${why} ${ask}`.trim(), make('p', arrived ? 'I’ll take everything along.' : 'I’ll take your request, the last messages and the files along. You press Enter there.'),
-        ...names.map((s) => go(s, `Continue in ${sites[s]}`, true)), ...(next ? [button(`${here}’s part is finished`, () => offerNext())] : []), ...anyway, no);
+        ...names.map((s) => go(s, `Continue in ${helpers[s]}`, true)), ...(next ? [button(`${here}’s part is finished`, () => offerNext())] : []), ...anyway, no);
       feel('puzzled', names);
     }
     limitBox = true;
@@ -1393,7 +1408,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     const typing = (e) => { if (e.isTrusted) typed = true; };
     document.addEventListener('keydown', typing, true);
     const yours = () => typed || armed?.at >= since || userKey() !== user || pathNow() !== path;
-    const letters = (s) => s.replace(/\s+/g, '');
+    const letters = (s) => bare(s).replace(/\s+/g, '');
     const old = () => isLeftover(typedIn(messageBox())) && !letters(typedIn(messageBox())).includes(letters(text).slice(0, 1000));
     const empty = () => messageBox() && (!typedIn(messageBox()) || old());
     try {
@@ -1502,7 +1517,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
     return first === now ? now : `${first.slice(0, 1200)} … ${now.slice(0, 1200)}`;
   }
   const Octi = Team && globalThis.__acbOcti?.start({
-    me, here, sites, isSend, messageBox, typedIn, clear, fillIn, pressSend, userKey, sleep, panel, button, close, make, hide, feel, ask, keywords, wordsInput, withoutBackup,
+    me, here, sites: helpers, look: sites, nameOf, isSend, messageBox, typedIn, clear, fillIn, pressSend, userKey, sleep, panel, button, close, make, hide, feel, ask, keywords, wordsInput, withoutBackup,
     answered: () => !!answer(), tour: Guide?.tour,
     search: (asks, asked, typed) => start(asks, false, { path: pathNow(), user: userKey(), message: asked.slice(0, 2000), asked: asked.slice(0, 500), typed }),
     /** This chat goes over right away. */
@@ -1513,7 +1528,7 @@ globalThis.__acbBridge = ({ here, others: sites, inChat, SEL }) => {
       if (gone[steps[0].site] && !steps[0].open) offerNext(); else handOver();
     },
     /** Nothing was made here, so the other one only gets what it should do. */
-    giveTask: ({ site, task, open, text }) => handOver(false, { goal: text || task, steps: [{ site: me, task: '' }, { site, task: '', fresh: true, ...(open ? { open } : {}) }], fixed: true, at: 0, files: [] }, true),
+    giveTask: ({ site, task, open, text, new: fresh }) => handOver(false, { goal: text || task, steps: [{ site: me, task: '' }, { site, task: '', fresh: true, ...(open ? { open } : {}), ...(fresh ? { new: fresh } : {}) }], fixed: true, at: 0, files: [] }, true),
     backUp(list) { wished = { path: pathNow(), sites: list }; },
   });
 

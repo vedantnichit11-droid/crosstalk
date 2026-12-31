@@ -2,6 +2,7 @@
 globalThis.__acbBridge({
   here: 'ChatGPT',
   others: { gemini: 'Gemini', claude: 'Claude' },
+  hands: { copilot: 'Copilot' },
   inChat: /\/c\//,
   SEL: {
     // Newest layout first, older ones kept as a backup.

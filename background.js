@@ -7,6 +7,7 @@ import { BridgeError, closeTabs, share } from './lib/tabs.js';
 import { geminiSource, chatgptSource, claudeSource, geminiFile, webPicture, health } from './lib/sources.js';
 import { listen as listenForTeam } from './lib/team.js';
 import { listen as listenForOcti } from './lib/understand.js';
+import { listen as listenForCopilot } from './lib/copilot.js';
 
 const NAMES = { gemini: 'Gemini', chatgpt: 'ChatGPT', claude: 'Claude' };
 const direct = { chatgpt: chatgptSource, claude: claudeSource };
@@ -47,6 +48,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 
 listenForTeam(); // handing work from one assistant to the next
 listenForOcti(); // understanding "Mr Octi, …"
+listenForCopilot(); // the extra app, if you switched it on
 
 /** Runs in pages that were open before the extension was installed or updated. The extension cannot work there until they are loaded again. */
 function askToRefresh(news) {
@@ -67,7 +69,7 @@ function askToRefresh(news) {
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install' || reason === 'update') {
     // Only a note: refreshing by itself could lose what you were typing.
-    chrome.tabs.query({ url: ['https://chatgpt.com/*', 'https://gemini.google.com/*', 'https://claude.ai/*'] })
+    chrome.tabs.query({ url: ['https://chatgpt.com/*', 'https://gemini.google.com/*', 'https://claude.ai/*', 'https://copilot.com/*'] })
       .then((tabs) => tabs.forEach((t) => chrome.scripting.executeScript({ target: { tabId: t.id }, func: askToRefresh, args: [reason === 'install' ? 'Mr Octi is here.' : 'Mr Octi was updated.'] }).catch(() => {}))).catch(() => {});
   }
   if (reason === 'install') chrome.tabs.create({ url: 'https://chatgpt.com/' });

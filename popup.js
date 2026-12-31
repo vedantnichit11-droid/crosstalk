@@ -82,6 +82,24 @@ $('autoSend').addEventListener('change', () => chrome.storage.local.set({ autoSe
 
 $('buddy').addEventListener('change', () => chrome.storage.local.set({ buddy: $('buddy').checked }));
 
+// Copilot is an extra. The browser asks for its permission, and only right after a click here.
+import { copilotOn, turnOn, turnOff } from './lib/copilot.js';
+async function showCopilot(note) {
+  const on = await copilotOn();
+  $('copilotText').textContent = note || (on ? 'Mr Octi works in Copilot too. Try: “Mr Octi, make a prompt about bees and start working on it in a new Copilot chat”.'
+    : 'Let Mr Octi work in Copilot too. Your browser will ask you to allow copilot.com.');
+  $('copilotSwitch').textContent = on ? 'Switch off Copilot' : 'Switch on Copilot';
+  $('copilotSwitch').className = on ? '' : 'primary';
+}
+$('copilotSwitch').addEventListener('click', async () => {
+  // Ask at once: after waiting for something, the browser no longer counts it as your click.
+  const wasOn = $('copilotSwitch').className === '';
+  const done = await (wasOn ? turnOff() : turnOn()).catch(() => false);
+  await showCopilot(done || wasOn ? '' : 'It is still off, because the permission was not given.');
+});
+await showCopilot();
+if (location.hash === '#copilot') $('copilotSwitch').focus();
+
 // Mr Octi does the rest on the page of that app, see sites/guide.js.
 const Guide = globalThis.__acbGuide;
 const NEXT = { works: ['Check', 'check'], saved: ['Test it', 'test'] };
@@ -114,8 +132,8 @@ let report = null;
 $('report').addEventListener('click', () => copy($('report'), JSON.stringify(report, null, 2)));
 $('check').addEventListener('click', async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!/^https:\/\/(chatgpt\.com|gemini\.google\.com|claude\.ai)\//.test(tab?.url || '')) {
-    $('result').textContent = 'Open a ChatGPT, Gemini or Claude chat first, then click this again.';
+  if (!/^https:\/\/(chatgpt\.com|gemini\.google\.com|claude\.ai|copilot\.com)\//.test(tab?.url || '')) {
+    $('result').textContent = 'Open a ChatGPT, Gemini, Claude or Copilot chat first, then click this again.';
     return;
   }
   report = await chrome.tabs.sendMessage(tab.id, { type: 'check' }).catch(() => null);

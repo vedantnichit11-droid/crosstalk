@@ -1,7 +1,7 @@
 // The page with your own log. lib/log.js writes it.
 const $ = (id) => document.getElementById(id);
 const KIND = { octi: 'You told Mr Octi', search: 'Search', handover: 'Handover' };
-const CHAT = /https:\/\/(?:gemini\.google\.com|chatgpt\.com|claude\.ai)\/\S*/;
+const CHAT = /https:\/\/(?:gemini\.google\.com|chatgpt\.com|claude\.ai|copilot\.com)\/\S*/;
 let log = [];
 
 const when = (at) => new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });

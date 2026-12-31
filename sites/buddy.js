@@ -1,6 +1,6 @@
 // The buddy: Mr Octi, a small octopus on the page that shows what the extension is doing. bridge.js tells it with feel('search'),
 // and puts its messages in a speech bubble next to it.
-// While it works with ChatGPT, Gemini or Claude it grows an extra arm for each of them, in their color: feel('search', ['gemini']).
+// While it works with ChatGPT, Gemini, Claude or Copilot it grows an extra arm for each of them, in their color: feel('search', ['gemini']).
 // It is drawn here pixel by pixel, so there are no picture files. You can drag it, pet it, and switch it off in the popup.
 // When nothing happens it hums or blows bubbles now and then, and around Christmas and New Year it wears a hat.
 globalThis.__acbBuddy ??= (() => {
@@ -18,7 +18,7 @@ globalThis.__acbBuddy ??= (() => {
   const BORED = ['hum', 'bubbles', ...(HAT === 'santa' ? ['snow', 'snow'] : [])]; // what it does now and then when nothing happens
   const PAUSE = [20000, 45000]; // between two of those, at least and at most
   const COLORS = { line: '#2c1a4d', body: '#a77bf3', light: '#d9c4ff', dark: '#8456d8', eye: '#21123d', white: '#ffffff', sun: '#ffc247',
-    green: '#2fae5f', gray: '#8496a8', glass: '#cfe8ff', purple: '#7a4fd0', blue: '#087fe5', cheek: '#ff8fbd', chatgpt: '#19b58a', gemini: '#4a8cff', claude: '#f08a4b', red: '#e23b41', wine: '#b0252d', heart: '#ff4f87', snow: '#7db9f5' };
+    green: '#2fae5f', gray: '#8496a8', glass: '#cfe8ff', purple: '#7a4fd0', blue: '#087fe5', cheek: '#ff8fbd', chatgpt: '#19b58a', gemini: '#4a8cff', claude: '#f08a4b', copilot: '#c05adf', red: '#e23b41', wine: '#b0252d', heart: '#ff4f87', snow: '#7db9f5' };
   const LETTERS = { H: ['x.x', 'x.x', 'xxx', 'x.x', 'x.x'], I: ['xxx', '.x.', '.x.', '.x.', 'xxx'], Z: ['xxxx', '..x.', '.x..', 'xxxx'], z: ['xxx', '..x', '.x.', 'xxx'],
     heart: ['xx.xx', 'xxxxx', '.xxx.', '..x..'], note: ['.xxx', '.x.x', '.x..', 'xx..', 'xx..'], flake: ['.x.', 'xxx', '.x.'],
     '?': ['.xxxx.', 'xx..xx', '....xx', '...xx.', '..xx..', '......', '..xx..'] };

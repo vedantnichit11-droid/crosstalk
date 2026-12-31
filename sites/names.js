@@ -1,4 +1,4 @@
-// Finds the names in a message, also with typos: ChatGPT, Gemini and Claude, and Mr Octi at the start.
+// Finds the names in a message, also with typos: ChatGPT, Gemini, Claude and Copilot, and Mr Octi at the start.
 // This is plain code and not the model's job, because the page must know at once whether a message is for him.
 globalThis.__acbNames = (() => {
   /** How many letters are wrong, missing, extra or swapped. */
@@ -14,24 +14,27 @@ globalThis.__acbNames = (() => {
     return d[a.length][b.length];
   }
 
-  const OTHER = /^(?:clause|claudia|claudius|geminis?hop|lemini)$/; // words that only look like a name
+  const OTHER = /^(?:clause|claudia|claudius|geminis?hop|lemini|copilots)$/; // words that only look like a name
   function siteOf(word) {
-    const w = word.toLowerCase().replace(/\s+/g, '');
+    const w = word.toLowerCase().replace(/[\s-]+/g, '');
     if (OTHER.test(w)) return null;
     if (/^g(?:pt|tp)$/.test(w) || (/^c/.test(w) && /g[ptb]|pt$/.test(w) && w.length >= 5 && off(w, 'chatgpt') <= 2)) return 'chatgpt';
     if (/^[gj]e?m/.test(w) && w.length >= 5 && off(w, 'gemini') <= 2) return 'gemini';
     if (/^c/.test(w) && w.length >= 5 && off(w, 'claude') <= 1) return 'claude';
+    if (/^co/.test(w) && w.length >= 6 && off(w, 'copilot') <= 1) return 'copilot';
     return null;
   }
+  const NOT_APP = /\b(?:github|git hub|vs ?code|visual studio|365|office)\s+$/i; // other products with the same name
   /** The AIs that are named: [{ site, from, to }]. */
   function sites(text) {
     const out = [];
-    for (const m of text.matchAll(/\bcha[a-z]?\s(?:g[ptb]{2}|gpt)\b|[a-z]+/gi)) {
+    for (const m of text.matchAll(/\bcha[a-z]?\s(?:g[ptb]{2}|gpt)\b|\bco[\s-]pilot\b|[a-z]+/gi)) {
       // GPT-J, GPT-4 or "GPT models" are models and not the ChatGPT app.
       if (/^gpt$/i.test(m[0]) && /^(?:-\w|\s?\d|\s(?:models?|api|neo)\b)/i.test(text.slice(m.index + 3))) continue;
       // Painters and engineers: "an essay about Claude Monet"
       if (/^claude$/i.test(m[0]) && /^\s(?:monet|debussy|shannon|van damme|rains|chabrol|bernard|juncker|makelele|giroux)\b/i.test(text.slice(m.index + 6))) continue;
       const site = siteOf(m[0]);
+      if (site === 'copilot' && NOT_APP.test(text.slice(Math.max(0, m.index - 20), m.index))) continue;
       if (site) out.push({ site, from: m.index, to: m.index + m[0].length });
     }
     return out;

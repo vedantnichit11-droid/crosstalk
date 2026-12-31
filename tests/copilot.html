@@ -1,0 +1,135 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body { margin: 0 } main { height: 500px; overflow: auto; position: relative } [data-line-index], [data-line-number] { height: 20px } [data-virtualized-code-find-root] { position: relative }</style>
+<body>
+<main>
+  <div id="feed"></div>
+  <div id="bar"><div><div><span role="textbox" aria-label="Message Copilot" contenteditable="true" data-lexical-editor="true" style="display:block;width:400px;min-height:20px"></span></div></div>
+    <button aria-label="Add attachments">+</button><button id="go" aria-label="Send" aria-disabled="true">Send</button></div>
+</main>
+<pre id="out">PENDING</pre>
+<script>
+// A made-up page that is built like copilot.com. Used by copilot.test.js. What was special there on 2026-12-31:
+// the message box is a <span> that ignores the usual way to delete and adds characters nobody sees, and long code only has the lines near the screen.
+const scene = location.hash.slice(1);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (ready) => { for (let i = 0; i < 400 && !ready(); i++) await wait(100); };
+const box = document.querySelector('[role="textbox"]');
+const go = document.getElementById('go');
+const feed = document.getElementById('feed');
+const [messages, sent, roots] = [[], [], []];
+let answerNext = { ok: true };
+let work = null;
+const FOUND = {
+  'mr octi make a prompt about bees and start working on it in a new window': { steps: [{ site: 'copilot', task: '', new: 'window' }], mine: 'make a prompt about bees' },
+  'mr octi send this to claude': { steps: [{ site: 'claude', task: '' }], now: true },
+  'mr octi find my bee chat in copilot': { asks: [{ word: 'copilot', query: 'my bee chat' }] },
+};
+const attach = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function () { const root = attach.call(this, { mode: 'open' }); roots.push(root); return root; };
+window.chrome = {
+  storage: { local: { get: async () => ({ welcomed: true }), set: async () => {}, remove: async () => {} }, onChanged: { addListener() {} } },
+  runtime: { id: 'test', getManifest: () => ({ version: 'test' }), onMessage: { addListener() {} }, connect: () => ({ onDisconnect: { addListener() {} }, onMessage: { addListener() {} }, disconnect() {}, postMessage() {} }),
+    sendMessage: async (m) => {
+      messages.push(structuredClone(m));
+      if (m.type === 'team-next') return answerNext;
+      if (m.type === 'team-take') return work;
+      return m.type === 'understand' ? { asks: [], steps: [], now: false, mine: '', backup: [], sure: 0.99, ...FOUND[m.text] } : null;
+    } },
+};
+const el = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
+const ask = (text) => { const q = el('<div data-testid="chatQuestion"><h4 class="hidden">You said:</h4><div><div data-testid="chatOutput"></div></div><button>Edit</button></div>'); q.querySelector('[data-testid="chatOutput"]').textContent = text; feed.append(q); };
+/** Only the lines near the screen are there. */
+function codeBlock(lines) {
+  const block = el(`<div class="scriptor-component-code-block"><div role="status">Loaded</div><div data-testid="one-copilot-code-identity"><svg></svg><span>HTML</span></div><button aria-label="Copy code">Copy</button><div data-virtualized-code-find-root style="height:${lines.length * 20}px"></div></div>`);
+  const area = block.querySelector('[data-virtualized-code-find-root]');
+  const draw = () => {
+    const top = area.getBoundingClientRect().top;
+    const [from, to] = [Math.max(0, Math.floor(-top / 20) - 2), Math.min(lines.length, Math.ceil((500 - top) / 20) + 2)];
+    const rows = [];
+    for (let i = from; i < to; i++) { const l = document.createElement('div'); l.dataset.lineIndex = i; l.style.cssText = `position:absolute;top:${i * 20}px`; l.textContent = lines[i]; const n = document.createElement('div'); n.dataset.lineNumber = i + 1; n.style.position = 'absolute'; rows.push(n, l); }
+    [...area.children].forEach((c) => c.tagName === 'DIV' && c.remove());
+    area.append(...rows);
+  };
+  document.querySelector('main').addEventListener('scroll', draw);
+  setTimeout(draw);
+  return block;
+}
+function reply(...parts) {
+  const a = el('<div data-testid="copilot-message-reply-div"><h4>Copilot said:</h4><div data-testid="markdown-reply"></div><button>Like</button></div>');
+  a.querySelector('[data-testid="markdown-reply"]').append(...parts);
+  feed.append(a);
+}
+const typed = () => box.textContent.replace(/[\u200b\u200c]/g, '').trim();
+const put = (text) => { box.replaceChildren(...text.split('\n').map((t) => Object.assign(document.createElement('p'), { textContent: t }))); if (text) box.append('\u200b\u200c'); go.setAttribute('aria-disabled', String(!text)); };
+box.addEventListener('beforeinput', (e) => { e.preventDefault(); if (e.inputType === 'deleteContentBackward' && !e.isTrusted) put(''); }); // the usual way does nothing
+box.addEventListener('paste', (e) => { e.preventDefault(); setTimeout(() => put(e.clipboardData.getData('text/plain')), 20); });
+function send() { if (!typed()) return; sent.push(box.innerText.replace(/[\u200b\u200c]/g, '').replace(/\n+/g, '\n').trim()); ask(sent.at(-1)); put(''); history.replaceState(null, '', '#/chat/conversation/ab-1'); }
+box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+go.addEventListener('click', send);
+</script>
+<script src="../sites/buddy.js"></script>
+<script src="../sites/limit.js"></script>
+<script src="../sites/team.js"></script>
+<script src="../sites/guide.js"></script>
+<script src="../sites/names.js"></script>
+<script src="../sites/octi.js"></script>
+<script src="../sites/bridge.js"></script>
+<script>
+const LONG = Array.from({ length: 120 }, (_, i) => (i === 0 ? '<!DOCTYPE html>' : i === 119 ? '</html>' : `  <p>line ${i}</p>`));
+if (scene === 'read') { ask('a page about bees'); reply(el('<h2>Bees</h2>'), el('<ul><li><b>One:</b> they fly</li><li>Two</li></ul>'), codeBlock(LONG), el('<p>Save it as <code>bees.html</code>.</p>')); }
+if (scene === 'arrive') work = { goal: 'make a prompt about bees', steps: [{ site: 'chatgpt', task: 'make a prompt about bees' }, { site: 'copilot', task: '', new: 'chat' }], at: 1, files: [], note: 'Draw a bee.', chats: {}, fixed: true };
+</script>
+<script src="../sites/copilot.js"></script>
+<script>
+(async () => {
+  const r = {};
+  const bubble = () => roots.find((x) => x.querySelector('section') && x.host.isConnected);
+  const text = () => bubble()?.querySelector('section').textContent || '';
+  const buttons = () => [...bubble()?.querySelectorAll('button') || []].map((b) => b.textContent);
+  const press = (name) => [...bubble().querySelectorAll('button')].find((b) => b.textContent.startsWith(name)).click();
+  const enter = () => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const of = (kind) => messages.filter((m) => m.type === kind);
+  await wait(500);
+  if (scene === 'read') {
+    const drawn = document.querySelectorAll('[data-line-index]').length;
+    r.turns = await __acbCopilot.turns();
+    r.drawn = drawn < 60;
+    r.clean = !document.querySelector('[data-virtualized-code-find-root] i');
+  } else if (scene === 'arrive') {
+    await until(() => typed() && /is ready/.test(text()));
+    r.filled = [typed(), text(), sent.length];
+  } else {
+    // His command goes out of the box, though the usual way to delete does nothing here
+    put('mr octi make a prompt about bees and start working on it in a new window');
+    enter();
+    await until(() => /Press Enter/.test(text()));
+    r.own = [box.innerText.replace(/[\u200b\u200c]/g, '').replace(/\n+/g, '\n').trim(), text(), sent.length];
+    enter();
+    await wait(1500);
+    reply(el('<p>Here is your prompt:</p>'), codeBlock(['Draw a bee.', 'Make it round.']));
+    await until(() => /is done/.test(text()));
+    r.offer = [text(), buttons()];
+    answerNext = { error: 'Copilot is not switched on yet.', turnOn: true };
+    press('Hand over');
+    await until(() => /not switched on/.test(text()));
+    r.off = buttons();
+    press('Switch on');
+    await wait(300);
+    r.asked = of('copilot-on').length;
+    answerNext = { ok: true };
+    press('Try again');
+    await until(() => of('team-next').length > 1);
+    const { team, from, turns } = of('team-next').at(-1);
+    r.next = [from, team.steps, turns];
+    await wait(500);
+    // Its old chats cannot be searched yet, so he says so
+    put('mr octi find my bee chat in copilot');
+    enter();
+    await until(() => /can’t search/.test(text()));
+    r.search = [text(), buttons(), of('port').length];
+    r.sent = sent.length;
+  }
+  document.getElementById('out').textContent = JSON.stringify(r);
+})().catch((e) => { document.getElementById('out').textContent = JSON.stringify({ error: `${e.message} ${e.stack}` }); });
+</script>
